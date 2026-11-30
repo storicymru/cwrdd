@@ -245,6 +245,47 @@ index c493145..c719741 100644
                            ? t("somewhere_else")
                            : (getCleanLabel(option.label) ?? "")}
                        </span>
+diff --git a/packages/app-store/office365video/config.json b/packages/app-store/office365video/config.json
+index b8f0d12..0c5a2f9 100644
+--- a/packages/app-store/office365video/config.json
++++ b/packages/app-store/office365video/config.json
+@@ -18,7 +18,7 @@
+     "location": {
+       "linkType": "dynamic",
+       "type": "integrations:office365_video",
+-      "label": "MS Teams"
++      "label": "Microsoft Teams (Online)"
+     }
+   },
+   "dirName": "office365video",
+diff --git a/packages/app-store/zoomvideo/_metadata.ts b/packages/app-store/zoomvideo/_metadata.ts
+index 0929719..d0eb7a8 100644
+--- a/packages/app-store/zoomvideo/_metadata.ts
++++ b/packages/app-store/zoomvideo/_metadata.ts
+@@ -20,7 +20,7 @@ export const metadata = {
+       default: false,
+       linkType: "dynamic",
+       type: "integrations:zoom",
+-      label: "Zoom Video",
++      label: "Zoom (Online)", // Stori Cymru
+     },
+   },
+   dirName: "zoomvideo",
+diff --git a/packages/emails/src/components/BaseEmailHtml.tsx b/packages/emails/src/components/BaseEmailHtml.tsx
+index 3297dd2..bcc5f80 100644
+--- a/packages/emails/src/components/BaseEmailHtml.tsx
++++ b/packages/emails/src/components/BaseEmailHtml.tsx
+@@ -28,8 +28,8 @@ export const BaseEmailHtml = (props: {
+   return (
+     <Html>
+       <EmailHead title={props.subject} />
+-      <body style={{ wordSpacing: "normal", backgroundColor: "#F3F4F6" }}>
+-        <div style={{ backgroundColor: "#F3F4F6" }}>
++      <body style={{ wordSpacing: "normal", backgroundColor: "#efebe5" }}>
++        <div style={{ backgroundColor: "#efebe5" }}>
+           <RawHtml
+             html={`<!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" class="" style="width:600px;" width="600" ><tr><td style="line-height:0px;font-size:0px;mso-line-height-rule:exactly;"><![endif]-->`}
+           />
 diff --git a/packages/emails/src/components/CallToActionIcon.tsx b/packages/emails/src/components/CallToActionIcon.tsx
 index 872149a..9c094e0 100644
 --- a/packages/emails/src/components/CallToActionIcon.tsx
@@ -364,6 +405,21 @@ index 436e69d..f5b4a25 100644
        headerType={props.headerType || "checkCircle"}
        subject={props.subject || subject}
        title={t(
+diff --git a/packages/emails/templates/attendee-was-requested-to-reschedule-email.ts b/packages/emails/templates/attendee-was-requested-to-reschedule-email.ts
+index f0f6384..f60ca0a 100644
+--- a/packages/emails/templates/attendee-was-requested-to-reschedule-email.ts
++++ b/packages/emails/templates/attendee-was-requested-to-reschedule-email.ts
+@@ -47,8 +47,8 @@ export default class AttendeeWasRequestedToRescheduleEmail extends OrganizerSche
+       ${this.t(this.getOrganizerStart("dddd").toLowerCase())}, ${this.t(
+         this.getOrganizerStart("MMMM").toLowerCase()
+       )} ${this.getOrganizerStart("D")}, ${this.getOrganizerStart("YYYY")} | ${this.getOrganizerStart(
+-        "h:mma"
+-      )} - ${this.getOrganizerEnd("h:mma")} <span style="color: #888888">(${this.getTimezone()})</span>
++        "HH:mm"
++      )} - ${this.getOrganizerEnd("HH:mm")} <span style="color: #888888">(${this.getTimezone()})</span>
+       </p>
+     </div>`;
+   }
 diff --git a/packages/features/auth/lib/next-auth-options.ts b/packages/features/auth/lib/next-auth-options.ts
 index 296e645..2b6b01f 100644
 --- a/packages/features/auth/lib/next-auth-options.ts
@@ -501,6 +557,21 @@ index 4787711..4183683 100644
  export const SEO_IMG_OGIMG_VIDEO = `${CAL_URL}/video-og-image.png`;
  export const IS_STRIPE_ENABLED = !!(
    process.env.STRIPE_CLIENT_ID &&
+diff --git a/packages/lib/dayjs/index.ts b/packages/lib/dayjs/index.ts
+index f892349..3e3b54a 100644
+--- a/packages/lib/dayjs/index.ts
++++ b/packages/lib/dayjs/index.ts
+@@ -28,8 +28,8 @@ export const formatTime = (
+   return timeZone
+     ? dayjs(date)
+         .tz(timeZone)
+-        .format(timeFormat === 12 ? "h:mma" : "HH:mm")
+-    : dayjs(date).format(timeFormat === 12 ? "h:mma" : "HH:mm");
++        .format("HH:mm" /* Stori Cymru: always the 24-hour clock */)
++    : dayjs(date).format("HH:mm" /* Stori Cymru: always the 24-hour clock */);
+ };
+ 
+ /**
 diff --git a/packages/lib/next-seo.config.ts b/packages/lib/next-seo.config.ts
 index 27c2590..7579949 100644
 --- a/packages/lib/next-seo.config.ts
