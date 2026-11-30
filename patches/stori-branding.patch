@@ -477,7 +477,7 @@ index 6b04041..1eb1976 100644
      setIs24hClockInLocalStorage(format === TimeFormat.TWENTY_FOUR_HOUR);
      set({ timeFormat: format });
 diff --git a/packages/lib/OgImages.tsx b/packages/lib/OgImages.tsx
-index 6491dc4..697400c 100644
+index 6491dc4..b8aabd1 100644
 --- a/packages/lib/OgImages.tsx
 +++ b/packages/lib/OgImages.tsx
 @@ -49,25 +49,28 @@ const joinMultipleNames = (names: string[] = []) => {
@@ -494,7 +494,7 @@ index 6491dc4..697400c 100644
 -    logoWidth: "350",
 -    avatarSize: "160",
 -    variant: "dark" as const,
-+    id: "meeting-og-image-v5-stori", // Bump version when changing Meeting component structure/styling
++    id: "meeting-og-image-v6-stori", // Bump version when changing Meeting component structure/styling
 +    logo: LOGO_DARK, // Stori Cymru: the red logo on our warm grey card
 +    logoWidth: "300",
 +    avatarSize: "150",
@@ -503,7 +503,7 @@ index 6491dc4..697400c 100644
    app: {
 -    id: "app-og-image-v1", // Bump version when changing App component structure/styling
 -    logo: LOGO,
-+    id: "app-og-image-v5-stori", // Bump version when changing App component structure/styling
++    id: "app-og-image-v6-stori", // Bump version when changing App component structure/styling
 +    logo: LOGO_DARK,
      logoWidth: "150",
      iconSize: "172",
@@ -511,7 +511,7 @@ index 6491dc4..697400c 100644
    },
    generic: {
 -    id: "generic-og-image-v1", // Bump version when changing Generic component structure/styling
-+    id: "generic-og-image-v5-stori", // Bump version when changing Generic component structure/styling
++    id: "generic-og-image-v6-stori", // Bump version when changing Generic component structure/styling
      logo: LOGO_DARK,
 -    logoWidth: "350",
 +    logoWidth: "300",
@@ -550,8 +550,8 @@ index 6491dc4..697400c 100644
        <div tw="h-full flex flex-col justify-start">
          <div tw="flex items-center justify-center" style={{ fontFamily: "cal", fontWeight: 300 }}>
 -          <img src={`${WEBAPP_URL}/${config.logo}`} width={config.logoWidth} alt="Logo" />
-+          <img src={STORI_LOGO} width={config.logoWidth}
-+            height={String(Math.round((Number(config.logoWidth) * 181) / 480))} alt="Logo" />
++          <img src={STORI_LOGO} width={Number(config.logoWidth)}
++            height={Math.round((Number(config.logoWidth) * 181) / 480)} alt="Logo" />
            {avatars.length > 0 && (
              <div style={{ color: "#111827" }} tw="font-bold text-[92px] mx-8 bottom-2">
                /
@@ -560,9 +560,10 @@ index 6491dc4..697400c 100644
      <Wrapper variant={config.variant}>
        <img
 -        src={`${WEBAPP_URL}/${config.logo}`}
+-        width={config.logoWidth}
 +        src={STORI_LOGO}
-         width={config.logoWidth}
-+            height={String(Math.round((Number(config.logoWidth) * 181) / 480))}
++        width={Number(config.logoWidth)}
++            height={Math.round((Number(config.logoWidth) * 181) / 480)}
          alt="Logo"
          tw="absolute right-[48px] top-[48px]"
        />
@@ -571,8 +572,8 @@ index 6491dc4..697400c 100644
        <div tw="h-full flex flex-col justify-start">
          <div tw="flex items-center justify-center" style={{ fontFamily: "cal", fontWeight: 300 }}>
 -          <img src={`${WEBAPP_URL}/${config.logo}`} width={config.logoWidth} alt="Logo" />
-+          <img src={STORI_LOGO} width={config.logoWidth}
-+            height={String(Math.round((Number(config.logoWidth) * 181) / 480))} alt="Logo" />
++          <img src={STORI_LOGO} width={Number(config.logoWidth)}
++            height={Math.round((Number(config.logoWidth) * 181) / 480)} alt="Logo" />
          </div>
  
          <div style={{ color: "#111827" }} tw="relative flex text-[54px] w-full flex-col mt-auto">
