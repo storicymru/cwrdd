@@ -21,6 +21,91 @@ index 8605818..8b73917 100644
  ## We need these variables as required by Next.js build to create rewrites
  ARG NEXT_PUBLIC_SINGLE_ORG_SLUG
  ARG ORGANIZATIONS_ENABLED
+diff --git a/apps/web/app/(booking-page-wrapper)/[user]/[type]/page.tsx b/apps/web/app/(booking-page-wrapper)/[user]/[type]/page.tsx
+index 5eb9e6e..5d7824f 100644
+--- a/apps/web/app/(booking-page-wrapper)/[user]/[type]/page.tsx
++++ b/apps/web/app/(booking-page-wrapper)/[user]/[type]/page.tsx
+@@ -53,8 +53,9 @@ export const generateMetadata = async ({ params, searchParams }: PageProps): Pro
+   const decodedParams = decodeParams(await params);
+   const metadata = await generateMeetingMetadata(
+     meeting,
+-    (t) => `${rescheduleUid && !!booking ? t("reschedule") : ""} ${title} | ${profileName}`,
+-    (t) => `${rescheduleUid ? t("reschedule") : ""} ${title}`,
++    (t) => `${rescheduleUid && !!booking ? t("reschedule") + " " : ""}${title} | ${profileName}`,
++    // Stori Cymru: a proper sentence for link previews and search results
++    (t) => (rescheduleUid ? `${t("reschedule")} ${title}` : `Book a ${title} with ${profileName} at Stori Cymru.`),
+     isBrandingHidden,
+     WEBAPP_URL,
+     `/${decodedParams.user}/${decodedParams.type}`
+diff --git a/apps/web/app/(booking-page-wrapper)/[user]/page.tsx b/apps/web/app/(booking-page-wrapper)/[user]/page.tsx
+index d08bf51..8662d4f 100644
+--- a/apps/web/app/(booking-page-wrapper)/[user]/page.tsx
++++ b/apps/web/app/(booking-page-wrapper)/[user]/page.tsx
+@@ -39,7 +39,7 @@ export const generateMetadata = async ({ params, searchParams }: PageProps): Pro
+   const metadata = await generateMeetingMetadata(
+     meeting,
+     () => profile.name,
+-    () => markdownStrippedBio,
++    () => markdownStrippedBio || `Book a meeting with ${profile.name} at Stori Cymru.`,
+     false,
+     WEBAPP_URL,
+     `/${decodeParams(await params).user}`
+diff --git a/apps/web/app/api/social/og/image/route.tsx b/apps/web/app/api/social/og/image/route.tsx
+index 288e702..102f8cb 100644
+--- a/apps/web/app/api/social/og/image/route.tsx
++++ b/apps/web/app/api/social/og/image/route.tsx
+@@ -37,7 +37,7 @@ async function handler(req: NextRequest) {
+ 
+   try {
+     const fontResults = await Promise.allSettled([
+-      fetch(new URL("/fonts/cal.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
++      fetch(new URL("/fonts/stori-serif.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
+       fetch(new URL("/fonts/Inter-Regular.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
+       fetch(new URL("/fonts/Inter-Medium.ttf", WEBAPP_URL)).then((res) => res.arrayBuffer()),
+     ]);
+diff --git a/apps/web/app/layout.tsx b/apps/web/app/layout.tsx
+index 9a6dd27..d9da201 100644
+--- a/apps/web/app/layout.tsx
++++ b/apps/web/app/layout.tsx
+@@ -32,11 +32,11 @@ export const viewport = {
+   themeColor: [
+     {
+       media: "(prefers-color-scheme: light)",
+-      color: "#f9fafb",
++      color: "#efebe5",
+     },
+     {
+       media: "(prefers-color-scheme: dark)",
+-      color: "#1C1C1C",
++      color: "#1e1f21",
+     },
+   ],
+ };
+@@ -46,11 +46,6 @@ export const metadata = {
+     icon: "/api/logo?type=favicon-32",
+     apple: "/api/logo?type=apple-touch-icon",
+     other: [
+-      {
+-        rel: "icon-mask",
+-        url: "/safari-pinned-tab.svg",
+-        color: "#000000",
+-      },
+       {
+         url: "/api/logo?type=favicon-16",
+         sizes: "16x16",
+@@ -65,11 +60,9 @@ export const metadata = {
+   },
+   manifest: "/site.webmanifest",
+   other: {
+-    "application-TileColor": "#ff0000",
++    "application-TileColor": "#cb2c30",
+   },
+   twitter: {
+-    site: "@calcom",
+-    creator: "@calcom",
+     card: "summary_large_image",
+   },
+   robots: {
 diff --git a/apps/web/components/phone-input/PhoneInput.tsx b/apps/web/components/phone-input/PhoneInput.tsx
 index 36949c4..fc248e4 100644
 --- a/apps/web/components/phone-input/PhoneInput.tsx
@@ -53,6 +138,19 @@ index 36949c4..fc248e4 100644
          }
        }
      },
+diff --git a/apps/web/lib/config/next-seo.config.ts b/apps/web/lib/config/next-seo.config.ts
+index d58c47d..d58cb0e 100644
+--- a/apps/web/lib/config/next-seo.config.ts
++++ b/apps/web/lib/config/next-seo.config.ts
+@@ -31,8 +31,6 @@ export const seoConfig: {
+   },
+   defaultNextSeo: {
+     twitter: {
+-      handle: "@calcom",
+-      site: "@calcom",
+       cardType: "summary_large_image",
+     },
+   },
 diff --git a/apps/web/modules/auth/login-view.tsx b/apps/web/modules/auth/login-view.tsx
 index 1f77f10..b922930 100644
 --- a/apps/web/modules/auth/login-view.tsx
@@ -98,6 +196,116 @@ index c493145..c719741 100644
                            ? t("somewhere_else")
                            : (getCleanLabel(option.label) ?? "")}
                        </span>
+diff --git a/packages/emails/src/components/CallToActionIcon.tsx b/packages/emails/src/components/CallToActionIcon.tsx
+index 872149a..9c094e0 100644
+--- a/packages/emails/src/components/CallToActionIcon.tsx
++++ b/packages/emails/src/components/CallToActionIcon.tsx
+@@ -1,11 +1,8 @@
+ import React from "react";
+ 
+-import { WEBAPP_URL } from "@calcom/lib/constants";
+-
+ export const CallToActionIcon = ({ iconName, style }: { iconName: string; style?: React.CSSProperties }) => (
+   <img
+-    src={`${WEBAPP_URL}/emails/${iconName}.png`}
+-    srcSet={`${WEBAPP_URL}/emails/${iconName}.svg`}
++    src={`https://share.stori.cymru/brand/cwrdd-mail-${iconName}.png`}
+     width="1rem"
+     style={{
+       height: "1rem",
+diff --git a/packages/emails/src/components/EmailBodyLogo.tsx b/packages/emails/src/components/EmailBodyLogo.tsx
+index 2292b62..a32104d 100644
+--- a/packages/emails/src/components/EmailBodyLogo.tsx
++++ b/packages/emails/src/components/EmailBodyLogo.tsx
+@@ -1,12 +1,10 @@
+-import { WEBAPP_URL } from "@calcom/lib/constants";
+-
+ import RawHtml from "./RawHtml";
+ import Row from "./Row";
+ 
+ const CommentIE = ({ html = "" }) => <RawHtml html={`<!--[if mso | IE]>${html}<![endif]-->`} />;
+ 
+ const EmailBodyLogo = () => {
+-  const image = `${WEBAPP_URL}/emails/logo.png`;
++  const image = "https://share.stori.cymru/brand/cwrdd-mail-logo.png"; // Stori Cymru: our logo, from share.stori.cymru
+ 
+   return (
+     <>
+@@ -45,22 +43,22 @@ const EmailBodyLogo = () => {
+                     wordBreak: "break-word",
+                   }}>
+                   <Row border="0" style={{ borderCollapse: "collapse", borderSpacing: "0px" }}>
+-                    <td style={{ width: "89px" }}>
+-                      <a href={WEBAPP_URL} target="_blank" rel="noreferrer">
++                    <td style={{ width: "120px" }}>
++                      <a href="https://stori.cymru" target="_blank" rel="noreferrer">
+                         <img
+-                          height="19"
++                          height="45"
+                           src={image}
+                           style={{
+                             border: "0",
+                             display: "block",
+                             outline: "none",
+                             textDecoration: "none",
+-                            height: "19px",
++                            height: "45px",
+                             width: "100%",
+                             fontSize: "13px",
+                           }}
+-                          width="89"
+-                          alt=""
++                          width="120"
++                          alt="Stori Cymru"
+                         />
+                       </a>
+                     </td>
+diff --git a/packages/emails/src/components/EmailSchedulingBodyHeader.tsx b/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
+index b74c9b2..9fdcb20 100644
+--- a/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
++++ b/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
+@@ -1,24 +1,14 @@
+ import type { CSSProperties } from "react";
+ 
+-import { BASE_URL } from "@calcom/lib/constants";
+-
+ import EmailCommonDivider from "./EmailCommonDivider";
+ import Row from "./Row";
+ 
+ export type BodyHeadType = "checkCircle" | "xCircle" | "calendarCircle" | "teamCircle";
+ 
+-export const getHeadImage = (headerType: BodyHeadType): string => {
+-  switch (headerType) {
+-    case "checkCircle":
+-      return `${BASE_URL}/emails/checkCircle@2x.png`;
+-    case "xCircle":
+-      return `${BASE_URL}/emails/xCircle@2x.png`;
+-    case "calendarCircle":
+-      return `${BASE_URL}/emails/calendarCircle@2x.png`;
+-    case "teamCircle":
+-      return `${BASE_URL}/emails/teamCircle@2x.png`;
+-  }
+-};
++// Stori Cymru: our "S" at the top of every email (a cross for cancellations), loaded from share.stori.cymru because
++// Cwrdd itself is only reachable in the office, so mail apps couldn't fetch images from it.
++export const getHeadImage = (headerType: BodyHeadType): string =>
++  headerType === "xCircle" ? "https://share.stori.cymru/brand/cwrdd-mail-cancel.png" : "https://share.stori.cymru/brand/cwrdd-mail-icon.png";
+ 
+ const EmailSchedulingBodyHeader = (props: { headerType: BodyHeadType; headStyles?: CSSProperties }) => {
+   const image = getHeadImage(props.headerType);
+diff --git a/packages/emails/src/templates/BaseScheduledEmail.tsx b/packages/emails/src/templates/BaseScheduledEmail.tsx
+index 436e69d..45add92 100644
+--- a/packages/emails/src/templates/BaseScheduledEmail.tsx
++++ b/packages/emails/src/templates/BaseScheduledEmail.tsx
+@@ -63,7 +63,7 @@ export const BaseScheduledEmail = (
+ 
+   return (
+     <BaseEmailHtml
+-      hideLogo={Boolean(props.calEvent.platformClientId) || Boolean(props.calEvent.hideBranding)}
++      hideLogo={Boolean(props.calEvent.platformClientId) /* Stori Cymru: always our logo */}
+       headerType={props.headerType || "checkCircle"}
+       subject={props.subject || subject}
+       title={t(
 diff --git a/packages/features/auth/lib/next-auth-options.ts b/packages/features/auth/lib/next-auth-options.ts
 index 296e645..2b6b01f 100644
 --- a/packages/features/auth/lib/next-auth-options.ts
@@ -154,6 +362,60 @@ index 6b04041..1eb1976 100644
    setTimeFormat: (format: TimeFormat.TWELVE_HOUR | TimeFormat.TWENTY_FOUR_HOUR) => {
      setIs24hClockInLocalStorage(format === TimeFormat.TWENTY_FOUR_HOUR);
      set({ timeFormat: format });
+diff --git a/packages/lib/OgImages.tsx b/packages/lib/OgImages.tsx
+index 6491dc4..a69964d 100644
+--- a/packages/lib/OgImages.tsx
++++ b/packages/lib/OgImages.tsx
+@@ -51,23 +51,23 @@ const makeAbsoluteUrl = (url: string) => (/^https?:\/\//.test(url) ? url : `${CA
+ 
+ const OG_ASSETS = {
+   meeting: {
+-    id: "meeting-og-image-v1", // Bump version when changing Meeting component structure/styling
+-    logo: LOGO,
+-    logoWidth: "350",
+-    avatarSize: "160",
+-    variant: "dark" as const,
++    id: "meeting-og-image-v2-stori", // Bump version when changing Meeting component structure/styling
++    logo: LOGO_DARK, // Stori Cymru: the red logo on our warm grey card
++    logoWidth: "300",
++    avatarSize: "150",
++    variant: "light" as const,
+   },
+   app: {
+-    id: "app-og-image-v1", // Bump version when changing App component structure/styling
+-    logo: LOGO,
++    id: "app-og-image-v2-stori", // Bump version when changing App component structure/styling
++    logo: LOGO_DARK,
+     logoWidth: "150",
+     iconSize: "172",
+     variant: "light" as const,
+   },
+   generic: {
+-    id: "generic-og-image-v1", // Bump version when changing Generic component structure/styling
++    id: "generic-og-image-v2-stori", // Bump version when changing Generic component structure/styling
+     logo: LOGO_DARK,
+-    logoWidth: "350",
++    logoWidth: "300",
+     variant: "light" as const,
+   },
+ };
+@@ -162,14 +162,14 @@ export const constructGenericImage = async ({ title, description }: GenericImage
+ const Wrapper = ({ children, variant = "light", rotateBackground }: WrapperProps) => (
+   <div tw="flex w-full h-full">
+     <img
+-      tw="flex absolute left-0 top-0 w-full h-[110%]"
++      tw="flex absolute left-0 top-0 w-full h-full"
+       style={rotateBackground ? { transform: "rotate(180deg)" } : undefined}
+       src={`${WEBAPP_URL}/social-bg-${variant}-lines.jpg`}
+       alt="background"
+       width="1200"
+       height="600"
+     />
+-    <div tw="flex flex-col w-full h-full px-[80px] py-[70px] items-start justify-center">{children}</div>
++    <div tw="flex flex-col w-full h-full px-[90px] pt-[80px] pb-[90px] items-start justify-center">{children}</div>
+   </div>
+ );
+ 
 diff --git a/packages/lib/constants.ts b/packages/lib/constants.ts
 index 4787711..5bd0090 100644
 --- a/packages/lib/constants.ts
@@ -171,6 +433,19 @@ index 4787711..5bd0090 100644
  export const AVATAR_FALLBACK = "/avatar.svg";
  export const FAVICON_16 = "/favicon-16x16.png";
  export const FAVICON_32 = "/favicon-32x32.png";
+diff --git a/packages/lib/next-seo.config.ts b/packages/lib/next-seo.config.ts
+index 27c2590..26d928f 100644
+--- a/packages/lib/next-seo.config.ts
++++ b/packages/lib/next-seo.config.ts
+@@ -33,8 +33,6 @@ export const seoConfig: {
+   },
+   defaultNextSeo: {
+     twitter: {
+-      handle: "@calcom",
+-      site: "@calcom",
+       cardType: "summary_large_image",
+     },
+   },
 diff --git a/packages/ui/components/logo/Logo.tsx b/packages/ui/components/logo/Logo.tsx
 index 356db40..d97125d 100644
 --- a/packages/ui/components/logo/Logo.tsx

@@ -17,4 +17,9 @@ This repository holds only **our changes and the build recipe** – not Cal.diy 
 stores it as `ghcr.io/storicymru/cwrdd:<date>`. To move to a newer Cal.diy, put its commit in the `CAL_REF` file first.
 If the patch no longer fits, the build stops at "Apply Stori Cymru branding" and the patch needs updating.
 
+**Email images** (`brand/mail/`) are served publicly from Stori Share (https://share.stori.cymru/brand/cwrdd-mail-*.png),
+because Cwrdd itself is office-only and mail apps can't load images from it. If you change one, copy it to
+`/share/Container/stori-share/public/brand/` on the NAS as well. The serif title font in link previews is Noto Serif
+Display (SIL Open Font Licence).
+
 The running copy lives on the NAS (`/share/Container/meet`). No passwords or keys are kept here.
