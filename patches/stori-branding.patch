@@ -343,9 +343,18 @@ index b74c9b2..9fdcb20 100644
  const EmailSchedulingBodyHeader = (props: { headerType: BodyHeadType; headStyles?: CSSProperties }) => {
    const image = getHeadImage(props.headerType);
 diff --git a/packages/emails/src/templates/BaseScheduledEmail.tsx b/packages/emails/src/templates/BaseScheduledEmail.tsx
-index 436e69d..45add92 100644
+index 436e69d..f5b4a25 100644
 --- a/packages/emails/src/templates/BaseScheduledEmail.tsx
 +++ b/packages/emails/src/templates/BaseScheduledEmail.tsx
+@@ -43,7 +43,7 @@ export const BaseScheduledEmail = (
+   const subject = t(props.subject || "confirmed_event_type_subject", {
+     eventType: props.calEvent.type,
+     name: props.calEvent.team?.name || props.calEvent.organizer.name,
+-    date: `${getRecipientStart("h:mma")} - ${getRecipientEnd("h:mma")}, ${t(
++    date: `${getRecipientStart("HH:mm")} - ${getRecipientEnd("HH:mm")}, ${t(
+       getRecipientStart("dddd").toLowerCase()
+     )}, ${t(getRecipientStart("MMMM").toLowerCase())} ${getRecipientStart("D, YYYY")}`,
+     interpolation: { escapeValue: false },
 @@ -63,7 +63,7 @@ export const BaseScheduledEmail = (
  
    return (
@@ -514,6 +523,19 @@ index 27c2590..7579949 100644
        cardType: "summary_large_image",
      },
    },
+diff --git a/packages/lib/timeFormat.ts b/packages/lib/timeFormat.ts
+index 4864df4..fbbfe8e 100644
+--- a/packages/lib/timeFormat.ts
++++ b/packages/lib/timeFormat.ts
+@@ -9,7 +9,7 @@ import { localStorage } from "@calcom/lib/webstorage";
+ const is24hLocalstorageKey = "timeOption.is24hClock";
+ 
+ export enum TimeFormat {
+-  TWELVE_HOUR = "h:mma",
++  TWELVE_HOUR = "HH:mm", // Stori Cymru: always the 24-hour clock, even where a 12-hour time was asked for
+   TWENTY_FOUR_HOUR = "HH:mm",
+ }
+ 
 diff --git a/packages/ui/components/logo/Logo.tsx b/packages/ui/components/logo/Logo.tsx
 index 356db40..d97125d 100644
 --- a/packages/ui/components/logo/Logo.tsx
