@@ -50,6 +50,46 @@ index d08bf51..8662d4f 100644
      false,
      WEBAPP_URL,
      `/${decodeParams(await params).user}`
+diff --git a/apps/web/app/_utils.tsx b/apps/web/app/_utils.tsx
+index d750f51..afe74a7 100644
+--- a/apps/web/app/_utils.tsx
++++ b/apps/web/app/_utils.tsx
+@@ -66,7 +66,7 @@ export const _generateMetadata = async (
+   );
+   const image =
+     SEO_IMG_OGIMG +
+-    (await constructGenericImage({
++    decodeURIComponent(await constructGenericImage({
+       title: metadata.title,
+       description: metadata.description,
+     }));
+@@ -108,7 +108,7 @@ export const _generateMetadataForStaticPage = async (
+   };
+   const image =
+     SEO_IMG_OGIMG +
+-    (await constructGenericImage({
++    decodeURIComponent(await constructGenericImage({
+       title: metadata.title,
+       description: metadata.description,
+     }));
+@@ -137,7 +137,7 @@ export const generateMeetingMetadata = async (
+     origin,
+     pathname
+   );
+-  const image = SEO_IMG_OGIMG + (await constructMeetingImage(meeting));
++  const image = SEO_IMG_OGIMG + decodeURIComponent(await constructMeetingImage(meeting));
+ 
+   return {
+     ...metadata,
+@@ -164,7 +164,7 @@ export const generateAppMetadata = async (
+     pathname
+   );
+ 
+-  const image = SEO_IMG_OGIMG + (await constructAppImage({ ...app, description: metadata.description }));
++  const image = SEO_IMG_OGIMG + decodeURIComponent(await constructAppImage({ ...app, description: metadata.description }));
+ 
+   return {
+     ...metadata,
 diff --git a/apps/web/app/api/social/og/image/route.tsx b/apps/web/app/api/social/og/image/route.tsx
 index 288e702..102f8cb 100644
 --- a/apps/web/app/api/social/og/image/route.tsx
@@ -139,9 +179,18 @@ index 36949c4..fc248e4 100644
        }
      },
 diff --git a/apps/web/lib/config/next-seo.config.ts b/apps/web/lib/config/next-seo.config.ts
-index d58c47d..d58cb0e 100644
+index d58c47d..bec211f 100644
 --- a/apps/web/lib/config/next-seo.config.ts
 +++ b/apps/web/lib/config/next-seo.config.ts
+@@ -15,7 +15,7 @@ export type HeadSeoProps = {
+ 
+ const seoImages = {
+   default: SEO_IMG_DEFAULT,
+-  ogImage: SEO_IMG_OGIMG,
++  ogImage: SEO_IMG_DEFAULT, // Stori Cymru: our default share image (og-image.png)
+ };
+ 
+ export const getSeoImage = (key: keyof typeof seoImages): string => {
 @@ -31,8 +31,6 @@ export const seoConfig: {
    },
    defaultNextSeo: {
@@ -417,7 +466,7 @@ index 6491dc4..a69964d 100644
  );
  
 diff --git a/packages/lib/constants.ts b/packages/lib/constants.ts
-index 4787711..5bd0090 100644
+index 4787711..4183683 100644
 --- a/packages/lib/constants.ts
 +++ b/packages/lib/constants.ts
 @@ -97,9 +97,9 @@ export const PUBLIC_QUICK_AVAILABILITY_ROLLOUT =
@@ -433,10 +482,29 @@ index 4787711..5bd0090 100644
  export const AVATAR_FALLBACK = "/avatar.svg";
  export const FAVICON_16 = "/favicon-16x16.png";
  export const FAVICON_32 = "/favicon-32x32.png";
+@@ -117,7 +117,8 @@ export const SEO_IMG_DEFAULT = `${CAL_URL}/og-image.png`;
+ // This results in a 80% smaller image 🤯. It is however important that for the query
+ // parameters you pass to the /api/social/og/image endpoint, you wrap them in encodeURIComponent
+ // as well, otherwise the URL won't be valid.
+-export const SEO_IMG_OGIMG = `${CAL_URL}/_next/image?w=1200&q=100&url=`;
++// Stori Cymru: images aren't resized by Next here (unoptimized), so preview images link straight to the generator.
++export const SEO_IMG_OGIMG = `${CAL_URL}`;
+ export const SEO_IMG_OGIMG_VIDEO = `${CAL_URL}/video-og-image.png`;
+ export const IS_STRIPE_ENABLED = !!(
+   process.env.STRIPE_CLIENT_ID &&
 diff --git a/packages/lib/next-seo.config.ts b/packages/lib/next-seo.config.ts
-index 27c2590..26d928f 100644
+index 27c2590..7579949 100644
 --- a/packages/lib/next-seo.config.ts
 +++ b/packages/lib/next-seo.config.ts
+@@ -17,7 +17,7 @@ export type HeadSeoProps = {
+ 
+ const seoImages = {
+   default: SEO_IMG_DEFAULT,
+-  ogImage: SEO_IMG_OGIMG,
++  ogImage: SEO_IMG_DEFAULT, // Stori Cymru: our default share image (og-image.png)
+ };
+ 
+ export const getSeoImage = (key: keyof typeof seoImages): string => {
 @@ -33,8 +33,6 @@ export const seoConfig: {
    },
    defaultNextSeo: {
