@@ -477,7 +477,7 @@ index 6b04041..1eb1976 100644
      setIs24hClockInLocalStorage(format === TimeFormat.TWENTY_FOUR_HOUR);
      set({ timeFormat: format });
 diff --git a/packages/lib/OgImages.tsx b/packages/lib/OgImages.tsx
-index 6491dc4..a69964d 100644
+index 6491dc4..43f2de2 100644
 --- a/packages/lib/OgImages.tsx
 +++ b/packages/lib/OgImages.tsx
 @@ -51,23 +51,23 @@ const makeAbsoluteUrl = (url: string) => (/^https?:\/\//.test(url) ? url : `${CA
@@ -489,7 +489,7 @@ index 6491dc4..a69964d 100644
 -    logoWidth: "350",
 -    avatarSize: "160",
 -    variant: "dark" as const,
-+    id: "meeting-og-image-v2-stori", // Bump version when changing Meeting component structure/styling
++    id: "meeting-og-image-v3-stori", // Bump version when changing Meeting component structure/styling
 +    logo: LOGO_DARK, // Stori Cymru: the red logo on our warm grey card
 +    logoWidth: "300",
 +    avatarSize: "150",
@@ -498,7 +498,7 @@ index 6491dc4..a69964d 100644
    app: {
 -    id: "app-og-image-v1", // Bump version when changing App component structure/styling
 -    logo: LOGO,
-+    id: "app-og-image-v2-stori", // Bump version when changing App component structure/styling
++    id: "app-og-image-v3-stori", // Bump version when changing App component structure/styling
 +    logo: LOGO_DARK,
      logoWidth: "150",
      iconSize: "172",
@@ -506,7 +506,7 @@ index 6491dc4..a69964d 100644
    },
    generic: {
 -    id: "generic-og-image-v1", // Bump version when changing Generic component structure/styling
-+    id: "generic-og-image-v2-stori", // Bump version when changing Generic component structure/styling
++    id: "generic-og-image-v3-stori", // Bump version when changing Generic component structure/styling
      logo: LOGO_DARK,
 -    logoWidth: "350",
 +    logoWidth: "300",
@@ -530,6 +530,43 @@ index 6491dc4..a69964d 100644
    </div>
  );
  
+@@ -190,7 +190,8 @@ export const Meeting = ({ title, users = [], profile }: MeetingImageProps) => {
+   );
+ 
+   // Construct list of avatar urls, removes duplicates and empty profile images
+-  const avatars = attendees
++  // Stori Cymru: no profile photos in link previews – just our logo (Google photos don't load in the image maker).
++  const avatars = ([] as typeof attendees)
+     .map((user) => {
+       if ("image" in user && user?.image) return user.image;
+       return null;
+@@ -205,7 +206,7 @@ export const Meeting = ({ title, users = [], profile }: MeetingImageProps) => {
+     <Wrapper variant={config.variant}>
+       <div tw="h-full flex flex-col justify-start">
+         <div tw="flex items-center justify-center" style={{ fontFamily: "cal", fontWeight: 300 }}>
+-          <img src={`${WEBAPP_URL}/${config.logo}`} width={config.logoWidth} alt="Logo" />
++          <img src={`${WEBAPP_URL}${config.logo}`} width={config.logoWidth} alt="Logo" />
+           {avatars.length > 0 && (
+             <div style={{ color: "#111827" }} tw="font-bold text-[92px] mx-8 bottom-2">
+               /
+@@ -298,7 +299,7 @@ export const App = ({ name, description, logoUrl }: AppImageProps) => {
+   return (
+     <Wrapper variant={config.variant}>
+       <img
+-        src={`${WEBAPP_URL}/${config.logo}`}
++        src={`${WEBAPP_URL}${config.logo}`}
+         width={config.logoWidth}
+         alt="Logo"
+         tw="absolute right-[48px] top-[48px]"
+@@ -340,7 +341,7 @@ export const Generic = ({ title, description }: GenericImageProps) => {
+     <Wrapper variant={config.variant}>
+       <div tw="h-full flex flex-col justify-start">
+         <div tw="flex items-center justify-center" style={{ fontFamily: "cal", fontWeight: 300 }}>
+-          <img src={`${WEBAPP_URL}/${config.logo}`} width={config.logoWidth} alt="Logo" />
++          <img src={`${WEBAPP_URL}${config.logo}`} width={config.logoWidth} alt="Logo" />
+         </div>
+ 
+         <div style={{ color: "#111827" }} tw="relative flex text-[54px] w-full flex-col mt-auto">
 diff --git a/packages/lib/constants.ts b/packages/lib/constants.ts
 index 4787711..4183683 100644
 --- a/packages/lib/constants.ts
