@@ -1,0 +1,14 @@
+# Checks, from outside the office, that the booking pages are reachable and that signing in is blocked.
+# Run it by pushing a tag named check-<anything>.
+name: Outside check
+on:
+  push:
+    tags: ['check-*']
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          code() { curl -s -o /dev/null -m 30 -w '%{http_code}' "https://cwrdd.stori.cymru$1"; }
+          R="booking=$(code /jhjowen) event=$(code /jhjowen/discovery-meeting) privacy=$(code /privacy) terms=$(code /terms) login=$(code /auth/login) session=$(code /api/auth/session) seen=$(curl -s -m 30 https://cwrdd.stori.cymru/__whoami | head -c 60)"
+          echo "::notice::$R"
