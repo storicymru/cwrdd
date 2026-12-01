@@ -27,3 +27,4 @@ The running copy lives on the NAS (`/share/Container/meet`). No passwords or key
 ## Settings on the NAS
 
 - `STORI_HOST_INVITE_EVENT_TYPES` in `/share/Container/meet/.env`: event type ids (comma-separated) whose bookings go to another calendar (e.g. Stori Cymru-Creative) but should also be put in the host's own calendar. Studio Photography (9) is listed; Studio Hire (12) is not, so hires only fill the studio calendar.
+- Link-preview cards use Basic Sans, the brand typeface. The font files are not in this public repo: they sit on the NAS in `/share/Container/meet/fonts/` and are mounted into the app's `public/fonts/`. Without them the cards fall back to Inter. Caddy only serves them to the office network.
