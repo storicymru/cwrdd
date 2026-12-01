@@ -9,6 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          code() { curl -s -o /dev/null -m 30 -w '%{http_code}' "https://cwrdd.stori.cymru$1"; }
-          R="booking=$(code /jhjowen) event=$(code /jhjowen/discovery-meeting) privacy=$(code /privacy) terms=$(code /terms) login=$(code /auth/login) session=$(code /api/auth/session) seen=$(curl -s -m 30 https://cwrdd.stori.cymru/__whoami | head -c 60)"
+          code() { curl -s -o /dev/null -m 12 -w '%{http_code}' "https://cwrdd.stori.cymru$1"; }
+          R="booking=$(code /jhjowen) event=$(code /jhjowen/discovery-meeting) privacy=$(code /privacy) terms=$(code /terms) login=$(code /auth/login) session=$(code /api/auth/session) seen=$(curl -s -m 12 https://cwrdd.stori.cymru/__whoami | head -c 60)"
           echo "::notice::$R"
+          echo "::notice::dns=$(dig +short cwrdd.stori.cymru | tr '\n' ' ') share=$(curl -s -o /dev/null -m 20 -w '%{http_code}' https://share.stori.cymru/brand/logo-red.png) byip=$(curl -sk -o /dev/null -m 20 -w '%{http_code}' --resolve cwrdd.stori.cymru:443:$(dig +short storicymru.myqnapcloud.com | tail -1) https://cwrdd.stori.cymru/privacy)"
