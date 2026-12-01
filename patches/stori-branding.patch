@@ -245,6 +245,35 @@ index c493145..c719741 100644
                            ? t("somewhere_else")
                            : (getCleanLabel(option.label) ?? "")}
                        </span>
+diff --git a/packages/app-store/googlecalendar/lib/CalendarService.ts b/packages/app-store/googlecalendar/lib/CalendarService.ts
+index 87839dc..2347d40 100644
+--- a/packages/app-store/googlecalendar/lib/CalendarService.ts
++++ b/packages/app-store/googlecalendar/lib/CalendarService.ts
+@@ -174,6 +174,24 @@ class GoogleCalendarService implements Calendar {
+       attendees.push(...teamAttendeesWithoutCurrentUser);
+     }
+ 
++    // Stori Cymru: for the event types listed in STORI_HOST_INVITE_EVENT_TYPES (ids, comma-separated),
++    // when the booking goes to another calendar (e.g. the studio calendar), also put it in the host's own
++    // calendar, so both the studio and the host's time are blocked.
++    const hostInviteTypes = (process.env.STORI_HOST_INVITE_EVENT_TYPES || "")
++      .split(",")
++      .map((id) => id.trim())
++      .filter(Boolean);
++    const bookedCalendar = attendees[0]?.email;
++    if (
++      event.eventTypeId &&
++      hostInviteTypes.includes(String(event.eventTypeId)) &&
++      bookedCalendar &&
++      bookedCalendar !== event.organizer.email &&
++      !attendees.some((attendee) => attendee.email === event.organizer.email)
++    ) {
++      attendees.push({ email: event.organizer.email, displayName: event.organizer.name, responseStatus: "accepted" });
++    }
++
+     return attendees;
+   };
+ 
 diff --git a/packages/app-store/office365video/config.json b/packages/app-store/office365video/config.json
 index b8f0d12..0c5a2f9 100644
 --- a/packages/app-store/office365video/config.json

@@ -23,3 +23,7 @@ because Cwrdd itself is office-only and mail apps can't load images from it. If 
 Display (SIL Open Font Licence).
 
 The running copy lives on the NAS (`/share/Container/meet`). No passwords or keys are kept here.
+
+## Settings on the NAS
+
+- `STORI_HOST_INVITE_EVENT_TYPES` in `/share/Container/meet/.env`: event type ids (comma-separated) whose bookings go to another calendar (e.g. Stori Cymru-Creative) but should also be put in the host's own calendar. Studio Photography (9) is listed; Studio Hire (12) is not, so hires only fill the studio calendar.
