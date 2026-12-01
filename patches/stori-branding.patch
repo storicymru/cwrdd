@@ -433,6 +433,40 @@ index 296e645..2b6b01f 100644
    type: "credentials",
    credentials: {
      email: { label: "Email Address", type: "email", placeholder: "john.doe@example.com" },
+diff --git a/packages/features/bookings/Booker/utils/dates.tsx b/packages/features/bookings/Booker/utils/dates.tsx
+index 64f65c5..1ed3ffa 100644
+--- a/packages/features/bookings/Booker/utils/dates.tsx
++++ b/packages/features/bookings/Booker/utils/dates.tsx
+@@ -29,12 +29,12 @@ export const formatEventFromTime = ({ date, timeFormat, timeZone, language }: Ev
+     locale: language,
+     timeZone,
+     timeStyle: "short",
+-    hour12: timeFormat === TimeFormat.TWELVE_HOUR,
++    hour12: false, // Stori Cymru: always the 24-hour clock
+   });
+ 
+   return {
+     date: formattedDate,
+-    time: timeFormat === TimeFormat.TWELVE_HOUR ? formattedTime.toLowerCase() : formattedTime,
++    time: formattedTime,
+   };
+ };
+ 
+@@ -60,12 +60,12 @@ export const formatEventFromToTime = ({
+     locale: language,
+     timeZone,
+     timeStyle: "short",
+-    hour12: timeFormat === TimeFormat.TWELVE_HOUR,
++    hour12: false, // Stori Cymru: always the 24-hour clock
+   });
+ 
+   return {
+     date: formattedDate,
+-    time: timeFormat === TimeFormat.TWELVE_HOUR ? formattedTime.toLowerCase() : formattedTime,
++    time: formattedTime,
+   };
+ };
+ 
 diff --git a/packages/features/bookings/components/TimeFormatToggle.tsx b/packages/features/bookings/components/TimeFormatToggle.tsx
 index 787bfd0..56a0a37 100644
 --- a/packages/features/bookings/components/TimeFormatToggle.tsx
@@ -476,6 +510,22 @@ index 6b04041..1eb1976 100644
    setTimeFormat: (format: TimeFormat.TWELVE_HOUR | TimeFormat.TWENTY_FOUR_HOUR) => {
      setIs24hClockInLocalStorage(format === TimeFormat.TWENTY_FOUR_HOUR);
      set({ timeFormat: format });
+diff --git a/packages/features/schedules/components/DateOverrideList.tsx b/packages/features/schedules/components/DateOverrideList.tsx
+index a212f61..d4c8711 100644
+--- a/packages/features/schedules/components/DateOverrideList.tsx
++++ b/packages/features/schedules/components/DateOverrideList.tsx
+@@ -64,9 +64,9 @@ const DateOverrideList = ({
+       return `${formatInTimeZone(start, "UTC", "h:mm a")} - ${formatInTimeZone(end, "UTC", "h:mm a")}`;
+     }
+ 
+-    return `${new Intl.DateTimeFormat(i18n.language, { hour: "numeric", minute: "numeric", hour12 }).format(
++    return `${new Intl.DateTimeFormat(i18n.language, { hour: "numeric", minute: "numeric", hour12: false }).format(
+       new Date(start.toISOString().slice(0, -1))
+-    )} - ${new Intl.DateTimeFormat(i18n.language, { hour: "numeric", minute: "numeric", hour12 }).format(
++    )} - ${new Intl.DateTimeFormat(i18n.language, { hour: "numeric", minute: "numeric", hour12: false }).format(
+       new Date(end.toISOString().slice(0, -1))
+     )}`;
+   };
 diff --git a/packages/lib/OgImages.tsx b/packages/lib/OgImages.tsx
 index 6491dc4..b8aabd1 100644
 --- a/packages/lib/OgImages.tsx
@@ -577,6 +627,22 @@ index 6491dc4..b8aabd1 100644
          </div>
  
          <div style={{ color: "#111827" }} tw="relative flex text-[54px] w-full flex-col mt-auto">
+diff --git a/packages/lib/availability.ts b/packages/lib/availability.ts
+index 84aff7e..8a1720f 100644
+--- a/packages/lib/availability.ts
++++ b/packages/lib/availability.ts
+@@ -153,9 +153,9 @@ export function availabilityAsString(
+   };
+ 
+   const timeSpan = (availability: Pick<Availability, "days" | "startTime" | "endTime">) => {
+-    return `${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric", hour12 }).format(
++    return `${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric", hour12: false }).format(
+       new Date(availability.startTime.toISOString().slice(0, -1))
+-    )} - ${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric", hour12 }).format(
++    )} - ${new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric", hour12: false }).format(
+       new Date(availability.endTime.toISOString().slice(0, -1))
+     )}`;
+   };
 diff --git a/packages/lib/constants.ts b/packages/lib/constants.ts
 index 4787711..4183683 100644
 --- a/packages/lib/constants.ts
@@ -604,8 +670,30 @@ index 4787711..4183683 100644
  export const SEO_IMG_OGIMG_VIDEO = `${CAL_URL}/video-og-image.png`;
  export const IS_STRIPE_ENABLED = !!(
    process.env.STRIPE_CLIENT_ID &&
+diff --git a/packages/lib/dateTimeFormatter.ts b/packages/lib/dateTimeFormatter.ts
+index be22596..2cf55bd 100644
+--- a/packages/lib/dateTimeFormatter.ts
++++ b/packages/lib/dateTimeFormatter.ts
+@@ -58,7 +58,7 @@ function buildIntlOptions(options: DateTimeFormatOptions, includeMonth = true):
+     ...(dateStyle && { dateStyle }),
+     ...(timeStyle && { timeStyle }),
+     ...(includeMonth && month && { month }),
+-    ...(hour12 !== undefined && { hour12 }),
++    ...(timeStyle && { hour12: false }), // Stori Cymru: always the 24-hour clock
+   };
+ }
+ 
+@@ -73,7 +73,7 @@ function formatWithDayjs(date: Date, options: DateTimeFormatOptions): string {
+ 
+   const parts: string[] = [];
+   if (dateStyle) parts.push(DATE_FORMATS[dateStyle]);
+-  if (timeStyle) parts.push(hour12 ? "h:mm A" : "HH:mm");
++  if (timeStyle) parts.push("HH:mm"); // Stori Cymru: always the 24-hour clock
+ 
+   return dayjsDate.format(parts.join(" ") || "YYYY-MM-DD HH:mm");
+ }
 diff --git a/packages/lib/dayjs/index.ts b/packages/lib/dayjs/index.ts
-index f892349..3e3b54a 100644
+index f892349..93c4300 100644
 --- a/packages/lib/dayjs/index.ts
 +++ b/packages/lib/dayjs/index.ts
 @@ -28,8 +28,8 @@ export const formatTime = (
@@ -619,6 +707,15 @@ index f892349..3e3b54a 100644
  };
  
  /**
+@@ -91,7 +91,7 @@ export const formatToLocalizedTime = ({
+   timeStyle?: Intl.DateTimeFormatOptions["timeStyle"];
+   hour12?: Intl.DateTimeFormatOptions["hour12"];
+   timeZone?: string;
+-}) => formatLocalizedDateTime(date, { timeStyle, hour12, timeZone }, locale);
++}) => formatLocalizedDateTime(date, { timeStyle, hour12: false, timeZone }, locale); // Stori Cymru: always the 24-hour clock
+ 
+ /**
+  * Returns a translated timezone based on the given Date object and
 diff --git a/packages/lib/next-seo.config.ts b/packages/lib/next-seo.config.ts
 index 27c2590..7579949 100644
 --- a/packages/lib/next-seo.config.ts
@@ -641,6 +738,28 @@ index 27c2590..7579949 100644
        cardType: "summary_large_image",
      },
    },
+diff --git a/packages/lib/parse-dates.ts b/packages/lib/parse-dates.ts
+index 61b0e56..92521cf 100644
+--- a/packages/lib/parse-dates.ts
++++ b/packages/lib/parse-dates.ts
+@@ -60,14 +60,9 @@ export const parseDateTimeWithTimeZone = (
+   timeOptions.timeZone = timezone;
+   dateOptions.timeZone = timezone;
+ 
+-  if (options?.withDefaultTimeFormat) {
+-    timeOptions.hourCycle = "h12";
+-  } else if (options?.selectedTimeFormat) {
+-    timeOptions.hourCycle = options.selectedTimeFormat === TimeFormat.TWELVE_HOUR ? "h12" : "h24";
+-    if (timeOptions.hourCycle === "h24") {
+-      delete timeOptions.hour12;
+-    }
+-  }
++  // Stori Cymru: always the 24-hour clock
++  timeOptions.hourCycle = "h23";
++  delete timeOptions.hour12;
+   const formattedDate = new Date(date).toLocaleDateString(language, dateOptions);
+   const formattedTime = new Date(date)
+     .toLocaleTimeString(language, timeOptions)
 diff --git a/packages/lib/timeFormat.ts b/packages/lib/timeFormat.ts
 index 4864df4..fbbfe8e 100644
 --- a/packages/lib/timeFormat.ts
