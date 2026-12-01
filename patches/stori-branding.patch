@@ -822,3 +822,15 @@ index 356db40..d97125d 100644
              src={src}
            />
          )}
+diff --git a/turbo.json b/turbo.json
+index 8b40d67..9e3d42e 100644
+--- a/turbo.json
++++ b/turbo.json
+@@ -243,6 +243,7 @@
+     "OUTLOOK_LOGIN_ENABLED",
+     "CAL_VIDEO_RECORDING_TOKEN_SECRET",
+     "ORGANIZER_EMAIL_EXEMPT_DOMAINS",
++    "STORI_HOST_INVITE_EVENT_TYPES",
+     "SLOTS_CACHE_TTL",
+     "CSP_POLICY",
+     "NEXT_PUBLIC_API_V2_URL",
