@@ -230,6 +230,43 @@ index 3085147..57f9522 100644
                      return (
                        <OverlayCalendar
                          isOverlayCalendarEnabled={isOverlayCalendarEnabled}
+diff --git a/apps/web/modules/event-types/components/EventTypeDescription.tsx b/apps/web/modules/event-types/components/EventTypeDescription.tsx
+index 29dfa02..97a443d 100644
+--- a/apps/web/modules/event-types/components/EventTypeDescription.tsx
++++ b/apps/web/modules/event-types/components/EventTypeDescription.tsx
+@@ -28,6 +28,15 @@ export type EventTypeDescriptionProps = {
+   isPublic?: boolean;
+ };
+ 
++// Stori Cymru: lengths of an hour or more read as hours ("4 hours"), not minutes ("240m").
++const formatLength = (mins: number) => {
++  if (mins < 60) return `${mins} mins`;
++  const hours = Math.floor(mins / 60);
++  const rest = mins % 60;
++  const hoursText = `${hours} ${hours === 1 ? "hour" : "hours"}`;
++  return rest ? `${hoursText} ${rest} mins` : hoursText;
++};
++
+ export const EventTypeDescription = ({
+   eventType,
+   className,
+@@ -69,14 +78,14 @@ export const EventTypeDescription = ({
+             metadata.multipleDuration.map((dur, idx) => (
+               <li key={idx}>
+                 <Badge variant="gray" startIcon="clock">
+-                  {dur}m
++                  {formatLength(dur)}
+                 </Badge>
+               </li>
+             ))
+           ) : (
+             <li>
+               <Badge variant="gray" startIcon="clock">
+-                {eventType.length}m
++                {formatLength(eventType.length)}
+               </Badge>
+             </li>
+           )}
 diff --git a/apps/web/modules/form-builder/components/Components.tsx b/apps/web/modules/form-builder/components/Components.tsx
 index c493145..c719741 100644
 --- a/apps/web/modules/form-builder/components/Components.tsx
@@ -245,6 +282,83 @@ index c493145..c719741 100644
                            ? t("somewhere_else")
                            : (getCleanLabel(option.label) ?? "")}
                        </span>
+diff --git a/apps/web/modules/users/views/users-public-view.tsx b/apps/web/modules/users/views/users-public-view.tsx
+index 040fa6c..c839258 100644
+--- a/apps/web/modules/users/views/users-public-view.tsx
++++ b/apps/web/modules/users/views/users-public-view.tsx
+@@ -69,46 +69,32 @@ export function UserPage(props: PageProps) {
+                 className="p-1 border border-subtle rounded-xl w-full object-cover"
+               />
+             )}
+-            <div className="p-4">
++            {/* Stori Cymru: picture on the left, name and bio beside it */}
++            <div className="flex items-start gap-5 p-6">
+               <UserAvatar
+-                size="lg"
++                size="xl"
+                 user={{
+                   avatarUrl: user.avatarUrl,
+                   profile: user.profile,
+                   name: profile.name,
+                   username: profile.username,
+                 }}
+-                className={isOrg && user.profile.organization?.bannerUrl ? "-mt-14" : ""}
++                className="shrink-0"
+               />
+-              <h1
+-                className={classNames(
+-                  "font-cal text-emphasis mb-1 text-xl",
+-                  isOrg && user.profile.organization?.bannerUrl ? "" : "mt-4"
++              <div className="min-w-0">
++                <h1 className="font-cal text-emphasis mb-1 text-2xl" data-testid="name-title">
++                  {profile.name}
++                </h1>
++                {!isBioEmpty && (
++                  <>
++                    {/* biome-ignore lint/security/noDangerouslySetInnerHtml: Content is sanitized via safeBio */}
++                    <div
++                      className="text-default wrap-break-word text-sm [&_a]:text-blue-500 [&_a]:underline [&_a]:hover:text-blue-600"
++                      dangerouslySetInnerHTML={{ __html: props.safeBio }}
++                    />
++                  </>
+                 )}
+-                data-testid="name-title">
+-                {profile.name}
+-                {!isOrg && user.verified && (
+-                  <Icon
+-                    name="badge-check"
+-                    className="mx-1 -mt-1 inline h-6 w-6 fill-blue-500 text-white dark:text-black"
+-                  />
+-                )}
+-                {isOrg && (
+-                  <Icon
+-                    name="badge-check"
+-                    className="mx-1 -mt-1 inline h-6 w-6 fill-yellow-500 text-white dark:text-black"
+-                  />
+-                )}
+-              </h1>
+-              {!isBioEmpty && (
+-                <>
+-                  {/* biome-ignore lint/security/noDangerouslySetInnerHtml: Content is sanitized via safeBio */}
+-                  <div
+-                    className="text-default wrap-break-word text-sm [&_a]:text-blue-500 [&_a]:underline [&_a]:hover:text-blue-600"
+-                    dangerouslySetInnerHTML={{ __html: props.safeBio }}
+-                  />
+-                </>
+-              )}
++              </div>
+             </div>
+           </div>
+ 
+@@ -139,7 +125,7 @@ export function UserPage(props: PageProps) {
+                 {/* Don't prefetch till the time we drop the amount of javascript in [user][type] page which is impacting score for [user] page */}
+                 <div className="block w-full p-5">
+                   <div className="flex flex-wrap items-center">
+-                    <h2 className="text-default pr-2 text-sm font-semibold">{type.title}</h2>
++                    <h2 className="text-emphasis pr-2 text-base font-semibold">{type.title}</h2>
+                   </div>
+                   <EventTypeDescription eventType={type} isPublic={true} shortenDescription />
+                 </div>
 diff --git a/packages/app-store/googlecalendar/lib/CalendarService.ts b/packages/app-store/googlecalendar/lib/CalendarService.ts
 index 87839dc..2347d40 100644
 --- a/packages/app-store/googlecalendar/lib/CalendarService.ts
