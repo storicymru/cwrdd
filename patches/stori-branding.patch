@@ -230,6 +230,44 @@ index 3085147..57f9522 100644
                      return (
                        <OverlayCalendar
                          isOverlayCalendarEnabled={isOverlayCalendarEnabled}
+diff --git a/apps/web/modules/bookings/components/event-meta/Duration.tsx b/apps/web/modules/bookings/components/event-meta/Duration.tsx
+index 8d51789..8545bc0 100644
+--- a/apps/web/modules/bookings/components/event-meta/Duration.tsx
++++ b/apps/web/modules/bookings/components/event-meta/Duration.tsx
+@@ -11,28 +11,13 @@ import classNames from "@calcom/ui/classNames";
+ import { ChevronLeftIcon, ChevronRightIcon } from "@coss/ui/icons";
+ 
+ /** Render X mins as X hours or X hours Y mins instead of in minutes once >= 60 minutes */
+-export const getDurationFormatted = (mins: number | undefined, t: TFunction) => {
++export const getDurationFormatted = (mins: number | undefined, _t: TFunction) => {
+   if (!mins) return null;
+-
++  // Stori Cymru: the same wording as the profile page ("45 mins", "1 hour", "1 hour 30 mins")
+   const hours = Math.floor(mins / 60);
+-  mins %= 60;
+-  // format minutes string
+-  let minStr = "";
+-  if (mins > 0) {
+-    minStr =
+-      mins === 1
+-        ? t("minute_one_short", { count: 1 })
+-        : t("multiple_duration_timeUnit_short", { count: mins, unit: "minute" });
+-  }
+-  // format hours string
+-  let hourStr = "";
+-  if (hours > 0) {
+-    hourStr =
+-      hours === 1
+-        ? t("hour_one_short", { count: 1 })
+-        : t("multiple_duration_timeUnit_short", { count: hours, unit: "hour" });
+-  }
+-
++  const rest = mins % 60;
++  const minStr = rest > 0 ? `${rest} ${rest === 1 ? "min" : "mins"}` : "";
++  const hourStr = hours > 0 ? `${hours} ${hours === 1 ? "hour" : "hours"}` : "";
+   if (hourStr && minStr) return `${hourStr} ${minStr}`;
+   return hourStr || minStr;
+ };
 diff --git a/apps/web/modules/event-types/components/EventTypeDescription.tsx b/apps/web/modules/event-types/components/EventTypeDescription.tsx
 index 29dfa02..97a443d 100644
 --- a/apps/web/modules/event-types/components/EventTypeDescription.tsx
@@ -359,6 +397,20 @@ index 040fa6c..c839258 100644
                    </div>
                    <EventTypeDescription eventType={type} isPublic={true} shortenDescription />
                  </div>
+diff --git a/apps/web/styles/globals.css b/apps/web/styles/globals.css
+index 3be5aef..8393197 100644
+--- a/apps/web/styles/globals.css
++++ b/apps/web/styles/globals.css
+@@ -422,3 +422,9 @@ html[dir="rtl"] .react-tel-input .flag-dropdown {
+   left: auto !important;
+   right: 0 !important;
+ }
++
++/* Stori Cymru: radio buttons and tick boxes in the brand colour, not the browser's blue */
++input[type="radio"],
++input[type="checkbox"] {
++  accent-color: var(--cal-brand, #cb2c30);
++}
 diff --git a/packages/app-store/googlecalendar/lib/CalendarService.ts b/packages/app-store/googlecalendar/lib/CalendarService.ts
 index 87839dc..2347d40 100644
 --- a/packages/app-store/googlecalendar/lib/CalendarService.ts
@@ -814,7 +866,7 @@ index 4787711..4183683 100644
  export const IS_STRIPE_ENABLED = !!(
    process.env.STRIPE_CLIENT_ID &&
 diff --git a/packages/lib/dateTimeFormatter.ts b/packages/lib/dateTimeFormatter.ts
-index be22596..2cf55bd 100644
+index be22596..b2d8967 100644
 --- a/packages/lib/dateTimeFormatter.ts
 +++ b/packages/lib/dateTimeFormatter.ts
 @@ -58,7 +58,7 @@ function buildIntlOptions(options: DateTimeFormatOptions, includeMonth = true):
@@ -835,8 +887,31 @@ index be22596..2cf55bd 100644
  
    return dayjsDate.format(parts.join(" ") || "YYYY-MM-DD HH:mm");
  }
+@@ -86,14 +86,20 @@ function getDateForWeekday(day: number): Date {
+   return target;
+ }
+ 
+-export function formatDateTime(date: Date, options: DateTimeFormatOptions): string {
++// Stori Cymru: English dates in British order ("Wednesday 2 December 2026").
++const british = <T extends { locale: string }>(options: T): T =>
++  options.locale === "en" || options.locale === "en-US" ? { ...options, locale: "en-GB" } : options;
++
++export function formatDateTime(date: Date, rawOptions: DateTimeFormatOptions): string {
++  const options = british(rawOptions);
+   if (isSupported(options.locale)) {
+     return getFormatter(options.locale, buildIntlOptions(options)).format(date);
+   }
+   return formatWithDayjs(date, options);
+ }
+ 
+-export function formatDateTimeRange(startDate: Date, endDate: Date, options: DateTimeFormatOptions): string {
++export function formatDateTimeRange(startDate: Date, endDate: Date, rawOptions: DateTimeFormatOptions): string {
++  const options = british(rawOptions);
+   if (isSupported(options.locale)) {
+     return getFormatter(options.locale, buildIntlOptions(options, false)).formatRange(startDate, endDate);
+   }
 diff --git a/packages/lib/dayjs/index.ts b/packages/lib/dayjs/index.ts
-index f892349..93c4300 100644
+index f892349..6ff6095 100644
 --- a/packages/lib/dayjs/index.ts
 +++ b/packages/lib/dayjs/index.ts
 @@ -28,8 +28,8 @@ export const formatTime = (
@@ -850,7 +925,18 @@ index f892349..93c4300 100644
  };
  
  /**
-@@ -91,7 +91,7 @@ export const formatToLocalizedTime = ({
+@@ -59,7 +59,9 @@ export const formatLocalizedDateTime = (
+   locale: string | undefined = undefined
+ ) => {
+   const theDate = date instanceof dayjs ? (date as Dayjs).toDate() : (date as Date);
+-  return Intl.DateTimeFormat(locale, options).format(theDate);
++  // Stori Cymru: English dates in British order
++  const britishLocale = locale === "en" || locale === "en-US" ? "en-GB" : locale;
++  return Intl.DateTimeFormat(britishLocale, options).format(theDate);
+ };
+ 
+ /**
+@@ -91,7 +93,7 @@ export const formatToLocalizedTime = ({
    timeStyle?: Intl.DateTimeFormatOptions["timeStyle"];
    hour12?: Intl.DateTimeFormatOptions["hour12"];
    timeZone?: string;
