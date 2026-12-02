@@ -135,6 +135,103 @@ index 288e702..68ffba5 100644
      const ogConfig = {
        width: 1200,
        height: 630,
+diff --git a/apps/web/app/api/stori/switch/route.ts b/apps/web/app/api/stori/switch/route.ts
+new file mode 100644
+index 0000000..abe3ab5
+--- /dev/null
++++ b/apps/web/app/api/stori/switch/route.ts
+@@ -0,0 +1,91 @@
++// Stori Cymru: lets an admin work as another Cwrdd profile (Creative Team, Iago…) without that profile's password,
++// so one person can look after every profile's event types and availability.
++//   /api/stori/switch            a page listing the profiles
++//   /api/stori/switch?to=<name>  become that profile, then open its event types
++// Only someone signed in as an admin (or already switched by an admin) can use it. The session remembers who the
++// admin is (impersonatedBy), which is what lets them switch again or go back.
++import { WEBAPP_URL } from "@calcom/lib/constants";
++import { defaultCookies } from "@calcom/lib/default-cookies";
++import prisma from "@calcom/prisma";
++import { encode, getToken } from "next-auth/jwt";
++import type { NextRequest } from "next/server";
++import { NextResponse } from "next/server";
++
++export const dynamic = "force-dynamic";
++
++const esc = (s: string) =>
++  s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string);
++
++const page = (title: string, body: string, status = 200) =>
++  new NextResponse(
++    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} | Cwrdd</title><style>body{margin:0;background:#efebe5;color:#1e1f21;font:16px/1.5 "Basic Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}@font-face{font-family:"Basic Sans";src:url("/fonts/BasicSans-Regular.otf");font-weight:400}@font-face{font-family:"Basic Sans";src:url("/fonts/BasicSans-Bold.otf");font-weight:700}main{max-width:520px;margin:8vh auto;background:#fff;border:1px solid #e2ddd5;border-radius:18px;padding:28px}h1{margin:0 0 6px;font-size:28px;line-height:34px}p{color:#5f6063;margin:0 0 18px}a.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-top:1px solid #e2ddd5;color:#1e1f21;text-decoration:none;font-weight:700}a.row span{font-weight:400;color:#5f6063;font-size:14px}a.row:hover{color:#a8242a}.now{color:#a8242a}</style></head><body><main>${body}</main></body></html>`,
++    { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }
++  );
++
++export async function GET(req: NextRequest) {
++  const secret = process.env.NEXTAUTH_SECRET;
++  const token = secret ? await getToken({ req, secret }) : null;
++  if (!token?.sub) return NextResponse.redirect(new URL("/auth/login", WEBAPP_URL));
++
++  // Who is really at the keyboard: the admin who switched, or the person signed in.
++  const impersonatedBy = token.impersonatedBy as { id?: number } | undefined;
++  const actorId = Number(impersonatedBy?.id ?? token.sub);
++  const actor = await prisma.user.findUnique({ where: { id: actorId }, select: { id: true, role: true, username: true } });
++  if (!actor || actor.role !== "ADMIN") {
++    return page("Not available", "<h1>Not available</h1><p>Only an admin can switch between profiles.</p>", 403);
++  }
++
++  const to = req.nextUrl.searchParams.get("to");
++  if (!to) {
++    const users = await prisma.user.findMany({
++      where: { locked: false },
++      select: { id: true, username: true, name: true },
++      orderBy: { id: "asc" },
++    });
++    const current = Number(token.sub);
++    const rows = users
++      .filter((u) => u.username)
++      .map(
++        (u) =>
++          `<a class="row" href="/api/stori/switch?to=${encodeURIComponent(u.username as string)}">${esc(u.name || (u.username as string))}<span${u.id === current ? ' class="now"' : ""}>${u.id === current ? "you are here" : u.id === actor.id ? "your own profile" : "work as this profile"}</span></a>`
++      )
++      .join("");
++    return page("Switch profile", `<h1>Switch profile</h1><p>Pick a profile to manage its event types and availability.</p>${rows}`);
++  }
++
++  // A link on another site must not be able to switch you: only our own pages or a typed address.
++  const site = req.headers.get("sec-fetch-site");
++  if (site && site !== "same-origin" && site !== "none") {
++    return page("Not available", "<h1>Not available</h1><p>Open this from Cwrdd itself.</p>", 403);
++  }
++
++  const target = await prisma.user.findFirst({
++    where: { username: to, locked: false },
++    select: { id: true, username: true, name: true, email: true, role: true, locale: true },
++  });
++  if (!target) return page("Not found", "<h1>Not found</h1><p>There is no profile with that name.</p>", 404);
++
++  const newToken = {
++    sub: String(target.id),
++    id: target.id,
++    name: target.name,
++    username: target.username,
++    email: target.email,
++    role: target.role,
++    locale: target.locale ?? "en",
++    ...(target.id === actor.id ? {} : { impersonatedBy: { id: actor.id, role: actor.role } }),
++  };
++  const maxAge = 30 * 24 * 60 * 60;
++  const value = await encode({ token: newToken as unknown as Parameters<typeof encode>[0]["token"], secret: secret as string, maxAge });
++  const cookie = defaultCookies(WEBAPP_URL?.startsWith("https://")).sessionToken;
++  const res = NextResponse.redirect(new URL("/event-types", WEBAPP_URL));
++  res.cookies.set(cookie.name, value, {
++    httpOnly: true,
++    path: "/",
++    secure: !!cookie.options.secure,
++    sameSite: cookie.options.secure ? "none" : "lax",
++    domain: cookie.options.domain || undefined,
++    maxAge,
++  });
++  return res;
++}
 diff --git a/apps/web/app/layout.tsx b/apps/web/app/layout.tsx
 index 9a6dd27..b990849 100644
 --- a/apps/web/app/layout.tsx
