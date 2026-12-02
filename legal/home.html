@@ -8,51 +8,86 @@
 <meta property="og:url" content="https://cwrdd.stori.cymru/">
 <link rel="icon" href="/favicon.ico">
 <style>
-body{margin:0;background:#efebe5;color:#1e1f21;font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-main{max-width:860px;margin:0 auto;padding:56px 16px 24px}
-h1{font:600 40px/1.15 Georgia,"Times New Roman",serif;margin:0 0 8px;text-align:center}
-.lead{text-align:center;color:#55524d;margin:0 0 36px}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.card{background:#fff;border-radius:14px;padding:28px;display:flex;flex-direction:column}
-.card h2{font:600 25px/1.25 Georgia,"Times New Roman",serif;margin:0 0 6px}
-.card p{margin:0 0 14px;color:#55524d}
-.card ul{list-style:none;padding:0;margin:0 0 22px;flex:1}
-.card li{border-top:1px solid #e6e1d9}
-.card li a{display:block;padding:10px 0;color:#1e1f21;text-decoration:none}
-.card li a:hover{color:#cb2c30}
-.card li a::after{content:"→";float:right;color:#cb2c30}
-.btn{display:block;text-align:center;background:#cb2c30;color:#fff;text-decoration:none;border-radius:9px;padding:12px 16px;font-weight:600}
-.btn:hover{background:#a92327}
-footer{text-align:center;margin:36px 0 44px;font-size:14px;color:#6b6b6b}
-footer img{width:120px;height:auto;display:block;margin:0 auto 10px}
-footer a{color:#cb2c30}
-@media(max-width:700px){.cards{grid-template-columns:1fr}h1{font-size:31px}main{padding-top:36px}}
-</style></head><body><main>
-<h1>Who would you like to meet?</h1>
-<p class="lead">Pick a time that suits you. We'll send a confirmation and a calendar invite straight away.</p>
-<div class="cards">
-<section class="card">
-<h2>James Owen</h2>
-<p>Talk through a new project, plan a production or book a shoot led by James.</p>
-<ul>
-<li><a href="/jhjowen/discovery-meeting">Discovery Meeting</a></li>
-<li><a href="/jhjowen/pre-production-meeting">Pre-Production Meeting</a></li>
-<li><a href="/jhjowen/video-production-jo-lead">Video Production (JO Lead)</a></li>
-<li><a href="/jhjowen/studio-photography">Studio Photography</a></li>
-<li><a href="/jhjowen/whats-your-stori">What's Your Stori? podcast</a></li>
-</ul>
-<a class="btn" href="/jhjowen">Book with James</a>
-</section>
-<section class="card">
-<h2>Creative Team</h2>
-<p>Book the team for filming or photography, or hire our Llanelli studio.</p>
-<ul>
-<li><a href="/creative/video-production-team">Video Production (Team)</a></li>
-<li><a href="/creative/commercial-photography">Commercial Photography</a></li>
-<li><a href="/creative/studio-hire">Studio Hire</a></li>
-</ul>
-<a class="btn" href="/creative">Book the Creative Team</a>
-</section>
+@font-face{font-family:"Basic Sans";src:url("/fonts/BasicSans-Regular.otf") format("opentype");font-weight:400;font-display:swap}
+@font-face{font-family:"Basic Sans";src:url("/fonts/BasicSans-Bold.otf") format("opentype");font-weight:700;font-display:swap}
+body{margin:0;background:#efebe5;color:#1e1f21;font-family:"Basic Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+a{color:#a8242a}a:hover{color:#1e1f21}
+.rows a:hover span:nth-child(2){color:#a8242a}
+@media(max-width:560px){h1{font-size:34px!important;line-height:38px!important}.rows a span:last-child{display:none}}
+</style></head><body>
+<div style="padding: 28px 16px 36px">
+  <div style="max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px">
+      <img src="https://share.stori.cymru/brand/logo-red.png" alt="Stori Cymru" style="width: 128px; height: auto">
+      <a href="https://stori.cymru" style="min-height: 36px; display: inline-flex; align-items: center; font-size: 14px; text-decoration: none; color: #1e1f21; border: 1px solid #e2ddd5; background: #fbf9f6; border-radius: 9999px; padding: 4px 16px">stori.cymru</a>
+    </header>
+    <section style="background: #fbf9f6; border: 1px solid #e2ddd5; border-radius: 22px; padding: 30px 28px">
+      <h1 style="margin: 0 0 8px; font-size: 44px; line-height: 48px; font-weight: 700; letter-spacing: -0.01em">Book time with us</h1>
+      <p style="margin: 0; font-size: 17px; line-height: 26px; color: #5f6063; max-width: 560px">Choose a meeting, pick a time that suits you, and we'll send a confirmation and a calendar invite.</p>
+    </section>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px">
+      <section style="background: #ffffff; border: 1px solid #e2ddd5; border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+        <div>
+          <h2 style="margin: 0 0 2px; font-size: 22px; line-height: 28px; font-weight: 700">James Owen</h2>
+          <p style="margin: 0; font-size: 15px; line-height: 22px; color: #5f6063">New projects, planning and shoots led by James.</p>
+        </div>
+        <div class="rows" style="display: flex; flex-direction: column">
+          <a href="/jhjowen/discovery-meeting" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e2ddd5; text-decoration: none; color: #1e1f21; min-height: 44px">
+            <span style="flex: 0 0 40px; height: 40px; border-radius: 11px; background: #f6dcdc; color: #a8242a; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>
+            <span style="flex: 1; font-size: 16px; line-height: 22px; font-weight: 700">Discovery Meeting</span>
+            <span style="font-size: 14px; color: #5f6063">In person or online</span>
+          </a>
+          <a href="/jhjowen/pre-production-meeting" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e2ddd5; text-decoration: none; color: #1e1f21; min-height: 44px">
+            <span style="flex: 0 0 40px; height: 40px; border-radius: 11px; background: #f6dcdc; color: #a8242a; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9z"/><path d="M9 5.5H5.5v15h13v-15H15"/><path d="M9 11.5h6M9 15.5h6"/></svg></span>
+            <span style="flex: 1; font-size: 16px; line-height: 22px; font-weight: 700">Pre-Production Meeting</span>
+            <span style="font-size: 14px; color: #5f6063">Plan your project</span>
+          </a>
+          <a href="/jhjowen/video-production-jo-lead" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e2ddd5; text-decoration: none; color: #1e1f21; min-height: 44px">
+            <span style="flex: 0 0 40px; height: 40px; border-radius: 11px; background: #f6dcdc; color: #a8242a; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5h11v9h-11z"/><path d="M14.5 10.5l6-3v9l-6-3"/></svg></span>
+            <span style="flex: 1; font-size: 16px; line-height: 22px; font-weight: 700">Video Production (JO Lead)</span>
+            <span style="font-size: 14px; color: #5f6063">Filming day</span>
+          </a>
+          <a href="/jhjowen/studio-photography" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e2ddd5; text-decoration: none; color: #1e1f21; min-height: 44px">
+            <span style="flex: 0 0 40px; height: 40px; border-radius: 11px; background: #f6dcdc; color: #a8242a; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+            <span style="flex: 1; font-size: 16px; line-height: 22px; font-weight: 700">Studio Photography</span>
+            <span style="font-size: 14px; color: #5f6063">At our studio</span>
+          </a>
+          <a href="/jhjowen/whats-your-stori" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e2ddd5; text-decoration: none; color: #1e1f21; min-height: 44px">
+            <span style="flex: 0 0 40px; height: 40px; border-radius: 11px; background: #f6dcdc; color: #a8242a; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5z"/><path d="M6.5 11a5.5 5.5 0 0 0 11 0M12 16.5V20"/></svg></span>
+            <span style="flex: 1; font-size: 16px; line-height: 22px; font-weight: 700">What's Your Stori?</span>
+            <span style="font-size: 14px; color: #5f6063">Podcast recording</span>
+          </a>
+        </div>
+        <a href="/jhjowen" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 50px; background: #cb2c30; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 16px; border-radius: 9999px">Book with James</a>
+      </section>
+      <section style="background: #ffffff; border: 1px solid #e2ddd5; border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+        <div>
+          <h2 style="margin: 0 0 2px; font-size: 22px; line-height: 28px; font-weight: 700">Creative Team</h2>
+          <p style="margin: 0; font-size: 15px; line-height: 22px; color: #5f6063">Filming and photography with the team, or hire our studio.</p>
+        </div>
+        <div class="rows" style="display: flex; flex-direction: column">
+          <a href="/creative/video-production-team" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e2ddd5; text-decoration: none; color: #1e1f21; min-height: 44px">
+            <span style="flex: 0 0 40px; height: 40px; border-radius: 11px; background: #ece7df; color: #5f584f; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5h11v9h-11z"/><path d="M14.5 10.5l6-3v9l-6-3"/></svg></span>
+            <span style="flex: 1; font-size: 16px; line-height: 22px; font-weight: 700">Video Production (Team)</span>
+            <span style="font-size: 14px; color: #5f6063">Filming day</span>
+          </a>
+          <a href="/creative/commercial-photography" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e2ddd5; text-decoration: none; color: #1e1f21; min-height: 44px">
+            <span style="flex: 0 0 40px; height: 40px; border-radius: 11px; background: #ece7df; color: #5f584f; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+            <span style="flex: 1; font-size: 16px; line-height: 22px; font-weight: 700">Commercial Photography</span>
+            <span style="font-size: 14px; color: #5f6063">At your location</span>
+          </a>
+          <a href="/creative/studio-hire" style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e2ddd5; text-decoration: none; color: #1e1f21; min-height: 44px">
+            <span style="flex: 0 0 40px; height: 40px; border-radius: 11px; background: #ece7df; color: #5f584f; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V9l8-5 8 5v11"/><path d="M9.5 20v-6h5v6"/></svg></span>
+            <span style="flex: 1; font-size: 16px; line-height: 22px; font-weight: 700">Studio Hire</span>
+            <span style="font-size: 14px; color: #5f6063">Llanelli studio</span>
+          </a>
+        </div>
+        <a href="/creative" style="margin-top: auto; display: flex; align-items: center; justify-content: center; min-height: 50px; background: #ffffff; color: #1e1f21; border: 1px solid #1e1f21; text-decoration: none; font-weight: 700; font-size: 16px; border-radius: 9999px">Book the Creative Team</a>
+      </section>
+    </div>
+    <footer style="text-align: center; font-size: 14px; line-height: 20px; color: #5f6063; margin-top: 8px">
+      Stori Cymru, North Dock, Llanelli · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Use</a>
+    </footer>
+  </div>
 </div>
-</main><footer><a href="https://stori.cymru"><img src="https://share.stori.cymru/brand/logo-red.png" alt="Stori Cymru"></a>
-<a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Use</a></footer></body></html>
+</body></html>
