@@ -136,7 +136,7 @@ index 288e702..68ffba5 100644
        width: 1200,
        height: 630,
 diff --git a/apps/web/app/layout.tsx b/apps/web/app/layout.tsx
-index 9a6dd27..d9da201 100644
+index 9a6dd27..b990849 100644
 --- a/apps/web/app/layout.tsx
 +++ b/apps/web/app/layout.tsx
 @@ -32,11 +32,11 @@ export const viewport = {
@@ -178,6 +178,17 @@ index 9a6dd27..d9da201 100644
      card: "summary_large_image",
    },
    robots: {
+@@ -116,8 +109,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
+       <head nonce={nonce}>
+         <style>{`
+           :root {
+-            --font-sans: ${interFont.style.fontFamily.replace(/\'/g, "")}, system-ui;
+-            --font-cal: ${calFont.style.fontFamily.replace(/\'/g, "")};
++            --font-sans: "Basic Sans", ${interFont.style.fontFamily.replace(/\'/g, "")}, system-ui;
++            --font-cal: "Basic Sans", ${calFont.style.fontFamily.replace(/\'/g, "")};
+           }
+         `}</style>
+         {process.env.NODE_ENV === "development" && (
 diff --git a/apps/web/components/phone-input/PhoneInput.tsx b/apps/web/components/phone-input/PhoneInput.tsx
 index 36949c4..fc248e4 100644
 --- a/apps/web/components/phone-input/PhoneInput.tsx
@@ -430,10 +441,10 @@ index 040fa6c..c839258 100644
                    <EventTypeDescription eventType={type} isPublic={true} shortenDescription />
                  </div>
 diff --git a/apps/web/styles/globals.css b/apps/web/styles/globals.css
-index 3be5aef..8393197 100644
+index 3be5aef..f4b22b2 100644
 --- a/apps/web/styles/globals.css
 +++ b/apps/web/styles/globals.css
-@@ -422,3 +422,9 @@ html[dir="rtl"] .react-tel-input .flag-dropdown {
+@@ -422,3 +422,40 @@ html[dir="rtl"] .react-tel-input .flag-dropdown {
    left: auto !important;
    right: 0 !important;
  }
@@ -442,6 +453,37 @@ index 3be5aef..8393197 100644
 +input[type="radio"],
 +input[type="checkbox"] {
 +  accent-color: var(--cal-brand, #cb2c30);
++}
++
++/* Stori Cymru house style (as Stori Share): Basic Sans, a warm grey page, soft white cards, greys and reds.
++   The font files are put in place on the NAS (public/fonts); without them the text falls back to Inter. */
++@font-face {
++  font-family: "Basic Sans";
++  src: url("/fonts/BasicSans-Regular.otf") format("opentype");
++  font-weight: 400;
++  font-style: normal;
++  font-display: swap;
++}
++@font-face {
++  font-family: "Basic Sans";
++  src: url("/fonts/BasicSans-Bold.otf") format("opentype");
++  font-weight: 600 700;
++  font-style: normal;
++  font-display: swap;
++}
++html:not(.dark) {
++  --cal-bg: #ffffff;
++  --cal-bg-muted: #f6f3ee;
++  --cal-bg-subtle: #efebe5;
++  --cal-bg-emphasis: #e2ddd5;
++  --cal-border-muted: #efebe5;
++  --cal-border-subtle: #e2ddd5;
++  --cal-border: #d8d2c8;
++  --cal-border-emphasis: #a39d93;
++  --cal-text-emphasis: #17181a;
++  --cal-text: #1e1f21;
++  --cal-text-subtle: #5f6063;
++  --cal-text-muted: #8a857d;
 +}
 diff --git a/packages/app-store/googlecalendar/lib/CalendarService.ts b/packages/app-store/googlecalendar/lib/CalendarService.ts
 index 87839dc..2347d40 100644
