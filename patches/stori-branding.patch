@@ -323,10 +323,10 @@ index 0000000..abe3ab5
 +}
 diff --git a/apps/web/app/api/stori/v1/[action]/route.ts b/apps/web/app/api/stori/v1/[action]/route.ts
 new file mode 100644
-index 0000000..61eb1fd
+index 0000000..e7598d8
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/[action]/route.ts
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,243 @@
 +// Stori Cymru: Cwrdd's private connection (see ../_lib.ts). One address per job:
 +//   GET  /api/stori/v1/event-types                      the booking pages and what each needs
 +//   GET  /api/stori/v1/slots?eventTypeId=&from=&to=     free start times (UK time), duration optional
@@ -335,6 +335,7 @@ index 0000000..61eb1fd
 +//                                                       event type's hours (James, 4 Dec 2026)
 +//   POST /api/stori/v1/cancel                           cancel a booking by its uid
 +import { getRegularBookingService } from "@calcom/features/bookings/di/RegularBookingService.container";
++import type { CreateRegularBookingData } from "@calcom/features/bookings/lib/dto/types";
 +import handleCancelBooking from "@calcom/features/bookings/lib/handleCancelBooking";
 +import { getAvailableSlotsService } from "@calcom/features/di/containers/AvailableSlots";
 +import dayjs from "@calcom/dayjs";
@@ -531,8 +532,9 @@ index 0000000..61eb1fd
 +  const missing = et.questions.filter((q) => q.required && !responses[q.name]).map((q) => `${q.name} (${q.label})`);
 +  if (missing.length) return fail(`${et.title} also needs: ${missing.join(", ")}`);
 +
-+  const booking = await getRegularBookingService().createBooking({
-+    bookingData: {
++  // The same body the public booking page sends (mapBookingToMutationInput); the declared type is a union whose
++  // first member is the legacy shape without "responses", hence the cast through unknown.
++  const bookingData = {
 +      responses,
 +      user: et.profile,
 +      start: start.format(),
@@ -544,7 +546,9 @@ index 0000000..61eb1fd
 +      metadata: {},
 +      hasHashedBookingLink: false,
 +      creationSource: CreationSource.WEBAPP,
-+    },
++  } as unknown as CreateRegularBookingData;
++  const booking = await getRegularBookingService().createBooking({
++    bookingData,
 +    bookingMeta: {
 +      userId: actingUserId ?? -1,
 +      hostname: "cwrdd.stori.cymru",
