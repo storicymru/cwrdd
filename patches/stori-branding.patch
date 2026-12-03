@@ -135,6 +135,95 @@ index 288e702..68ffba5 100644
      const ogConfig = {
        width: 1200,
        height: 630,
+diff --git a/apps/web/app/api/stori/book-manually/route.ts b/apps/web/app/api/stori/book-manually/route.ts
+new file mode 100644
+index 0000000..0d8c546
+--- /dev/null
++++ b/apps/web/app/api/stori/book-manually/route.ts
+@@ -0,0 +1,83 @@
++// Stori Cymru: "Book manually" (James, 4 Dec 2026). An admin books any of the profiles' event types for a
++// client on any day and time, outside the hours the event type normally offers. The page posts to
++// /api/stori/v1/book with "override": true. Opened at cwrdd.stori.cymru/book-manually.
++import prisma from "@calcom/prisma";
++import type { NextRequest } from "next/server";
++import { NextResponse } from "next/server";
++
++import { eventTypeList, whoIsCalling } from "../v1/_lib";
++
++export const dynamic = "force-dynamic";
++
++const esc = (s: string) =>
++  s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string);
++
++export async function GET(req: NextRequest) {
++  const caller = await whoIsCalling(req);
++  if (!caller || caller.via !== "session") {
++    return NextResponse.redirect(new URL("/auth/login?callbackUrl=%2Fbook-manually", req.url));
++  }
++  const types = (await eventTypeList()).filter((t) => !!t.profile);
++  const profiles = await prisma.user.findMany({ select: { username: true, name: true } });
++  const nameOf = new Map(profiles.map((p) => [p.username || "", p.name || p.username || ""]));
++  const options = types
++    .map(
++      (t) =>
++        `<option value="${t.id}" data-lengths="${t.lengths.join(",")}" data-locations="${esc(JSON.stringify(t.locations))}">${esc(nameOf.get(t.profile) || t.profile)} – ${esc(t.title)}${t.hidden ? " (private)" : ""}</option>`
++    )
++    .join("");
++  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Book manually | Cwrdd</title>
++<style>
++@font-face{font-family:"Basic Sans";src:url("/fonts/BasicSans-Regular.otf");font-weight:400}
++@font-face{font-family:"Basic Sans";src:url("/fonts/BasicSans-Bold.otf");font-weight:700}
++body{margin:0;background:#efebe5;color:#1e1f21;font:16px/1.5 "Basic Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
++main{max-width:620px;margin:32px auto;background:#fff;border:1px solid #e2ddd5;border-radius:18px;padding:28px;box-sizing:border-box}
++h1{margin:0 0 4px;font-size:28px;line-height:34px}p.lead{color:#5f6063;margin:0 0 20px}
++label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
++input,select,textarea{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border:1px solid #c9c3b9;border-radius:10px;background:#fff;color:inherit}
++.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1 1 160px}
++.check{display:flex;gap:10px;align-items:center;font-weight:400;margin-top:16px}.check input{width:auto}
++button{margin-top:22px;width:100%;min-height:48px;border:0;border-radius:999px;background:#cb2c30;color:#fff;font:700 16px "Basic Sans",system-ui,sans-serif;cursor:pointer}
++button:disabled{opacity:.6}
++#out{margin-top:16px;padding:12px 14px;border-radius:12px;display:none}
++#out.ok{display:block;background:#e3f5ec;color:#0f5a35}#out.bad{display:block;background:#fde8eb;color:#8c1d26}
++a{color:#a8242a}
++@media(max-width:640px){main{margin:0;border-radius:0;border-left:0;border-right:0}}
++</style></head><body><main>
++<h1>Book manually</h1>
++<p class="lead">Book a meeting or filming day on any date and time, even outside the hours the event type normally offers. It still goes into the right calendars.</p>
++<form id="f">
++<label for="et">Event type</label><select id="et" required>${options}</select>
++<div class="row"><div><label for="date">Date</label><input id="date" type="date" required></div>
++<div><label for="time">Start time</label><input id="time" type="time" step="900" required></div>
++<div><label for="len">Length (minutes)</label><input id="len" type="number" min="5" step="5" required></div></div>
++<div class="row"><div><label for="name">Client name</label><input id="name" required></div>
++<div><label for="email">Client email</label><input id="email" type="email" required></div></div>
++<label for="phone">Contact number (if the event type asks for one)</label><input id="phone" type="tel" placeholder="+44…">
++<label for="where">Where</label><select id="where"></select>
++<input id="whereValue" placeholder="Address, phone number or place" style="margin-top:8px;display:none">
++<label for="notes">Notes</label><textarea id="notes" rows="3"></textarea>
++<label class="check"><input id="send" type="checkbox" checked> Email the client a confirmation and calendar invite</label>
++<button id="go" type="submit">Book it</button>
++<div id="out" role="status"></div>
++</form>
++<p style="margin-top:20px;font-size:14px"><a href="/event-types">Back to Cwrdd</a></p>
++</main>
++<script>
++const et=document.getElementById('et'),where=document.getElementById('where'),wv=document.getElementById('whereValue'),len=document.getElementById('len');
++function pick(){const o=et.selectedOptions[0];len.value=o.dataset.lengths.split(',')[0];const locs=JSON.parse(o.dataset.locations);
++where.innerHTML=locs.map(l=>'<option value="'+l.type+'" data-needs="'+(l.needsValue?1:0)+'">'+l.label.replace(/</g,'&lt;')+'</option>').join('');toggle();}
++function toggle(){const o=where.selectedOptions[0];wv.style.display=o&&o.dataset.needs==='1'?'block':'none';}
++et.addEventListener('change',pick);where.addEventListener('change',toggle);pick();
++document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const out=document.getElementById('out'),go=document.getElementById('go');
++go.disabled=true;out.className='';out.textContent='';
++const body={eventTypeId:Number(et.value),start:document.getElementById('date').value+'T'+document.getElementById('time').value,duration:Number(len.value),
++name:document.getElementById('name').value,email:document.getElementById('email').value,phone:document.getElementById('phone').value||undefined,
++notes:document.getElementById('notes').value,location:where.value?{type:where.value,value:wv.value}:undefined,override:true,sendEmails:document.getElementById('send').checked};
++try{const r=await fetch('/api/stori/v1/book',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));
++if(r.ok&&j.ok){out.className='ok';out.innerHTML='Booked: '+j.title.replace(/</g,'&lt;')+', '+j.start+'–'+j.end+'. <a href="'+j.manageUrl+'">Open the booking</a>';}
++else{out.className='bad';out.textContent=(j.error||j.message||'That did not work')+'.';}}catch(err){out.className='bad';out.textContent='That did not work: '+err;}
++go.disabled=false;});
++</script></body></html>`;
++  return new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
++}
 diff --git a/apps/web/app/api/stori/switch/route.ts b/apps/web/app/api/stori/switch/route.ts
 new file mode 100644
 index 0000000..abe3ab5
@@ -231,6 +320,358 @@ index 0000000..abe3ab5
 +    maxAge,
 +  });
 +  return res;
++}
+diff --git a/apps/web/app/api/stori/v1/[action]/route.ts b/apps/web/app/api/stori/v1/[action]/route.ts
+new file mode 100644
+index 0000000..61eb1fd
+--- /dev/null
++++ b/apps/web/app/api/stori/v1/[action]/route.ts
+@@ -0,0 +1,239 @@
++// Stori Cymru: Cwrdd's private connection (see ../_lib.ts). One address per job:
++//   GET  /api/stori/v1/event-types                      the booking pages and what each needs
++//   GET  /api/stori/v1/slots?eventTypeId=&from=&to=     free start times (UK time), duration optional
++//   GET  /api/stori/v1/bookings?from=&to=&profile=      bookings in a range
++//   POST /api/stori/v1/book                             make a booking; "override": true books outside the
++//                                                       event type's hours (James, 4 Dec 2026)
++//   POST /api/stori/v1/cancel                           cancel a booking by its uid
++import { getRegularBookingService } from "@calcom/features/bookings/di/RegularBookingService.container";
++import handleCancelBooking from "@calcom/features/bookings/lib/handleCancelBooking";
++import { getAvailableSlotsService } from "@calcom/features/di/containers/AvailableSlots";
++import dayjs from "@calcom/dayjs";
++import prisma from "@calcom/prisma";
++import { CreationSource } from "@calcom/prisma/enums";
++import type { NextRequest } from "next/server";
++
++import { TZ, eventTypeList, fail, json, parseWhen, ukTime, whoIsCalling } from "../_lib";
++
++export const dynamic = "force-dynamic";
++
++type Params = { params: Promise<{ action: string }> };
++
++export async function GET(req: NextRequest, { params }: Params) {
++  const caller = await whoIsCalling(req);
++  if (!caller) return fail("Not allowed", 401);
++  const { action } = await params;
++  const q = req.nextUrl.searchParams;
++
++  if (action === "event-types") return json({ ok: true, eventTypes: await eventTypeList() });
++
++  if (action === "slots") {
++    const eventTypeId = Number(q.get("eventTypeId"));
++    const from = parseWhen(q.get("from") || dayjs().tz(TZ).format("YYYY-MM-DD"));
++    const to = parseWhen(q.get("to")) || from?.add(14, "day");
++    if (!eventTypeId || !from || !to) return fail("Give eventTypeId, and from/to as YYYY-MM-DD");
++    if (to.diff(from, "day") > 62) return fail("Ask for 62 days at most");
++    const duration = q.get("duration") ? Number(q.get("duration")) : undefined;
++    const result = await getAvailableSlotsService().getAvailableSlots({
++      input: {
++        eventTypeId,
++        startTime: from.startOf("day").toISOString(),
++        endTime: to.endOf("day").toISOString(),
++        timeZone: TZ,
++        duration,
++        isTeamEvent: false,
++        orgSlug: null,
++      },
++    });
++    const days: Record<string, string[]> = {};
++    for (const [day, list] of Object.entries(result.slots || {})) {
++      days[day] = (list as Array<{ time: string }>).map((s) => dayjs(s.time).tz(TZ).format("HH:mm"));
++    }
++    return json({ ok: true, timeZone: TZ, days });
++  }
++
++  if (action === "bookings") {
++    const from = parseWhen(q.get("from") || dayjs().tz(TZ).format("YYYY-MM-DD"));
++    const to = parseWhen(q.get("to")) || from?.add(60, "day");
++    if (!from || !to) return fail("Give from/to as YYYY-MM-DD");
++    const profile = q.get("profile");
++    const rows = await prisma.booking.findMany({
++      where: {
++        startTime: { gte: from.startOf("day").toDate(), lte: to.endOf("day").toDate() },
++        ...(q.get("all") === "1" ? {} : { status: { in: ["ACCEPTED", "PENDING"] } }),
++        ...(profile ? { user: { username: profile } } : {}),
++      },
++      select: {
++        uid: true,
++        title: true,
++        status: true,
++        startTime: true,
++        endTime: true,
++        location: true,
++        description: true,
++        user: { select: { username: true } },
++        eventType: { select: { id: true, slug: true, title: true } },
++        attendees: { select: { name: true, email: true } },
++      },
++      orderBy: { startTime: "asc" },
++      take: 200,
++    });
++    return json({
++      ok: true,
++      bookings: rows.map((b) => ({
++        uid: b.uid,
++        title: b.title,
++        status: b.status.toLowerCase(),
++        start: ukTime(b.startTime),
++        end: dayjs(b.endTime).tz(TZ).format("HH:mm"),
++        startIso: b.startTime.toISOString(),
++        profile: b.user?.username || "",
++        eventType: b.eventType ? { id: b.eventType.id, slug: b.eventType.slug, title: b.eventType.title } : null,
++        location: b.location || "",
++        notes: b.description || "",
++        guests: b.attendees.map((a) => ({ name: a.name, email: a.email })),
++        manageUrl: `https://cwrdd.stori.cymru/booking/${b.uid}`,
++      })),
++    });
++  }
++
++  return fail("Unknown address", 404);
++}
++
++type BookBody = {
++  eventTypeId?: number;
++  start?: string;
++  duration?: number;
++  name?: string;
++  email?: string;
++  phone?: string;
++  notes?: string;
++  location?: { type?: string; value?: string };
++  answers?: Record<string, unknown>;
++  language?: "English" | "Cymraeg";
++  override?: boolean;
++  sendEmails?: boolean;
++};
++
++export async function POST(req: NextRequest, { params }: Params) {
++  const caller = await whoIsCalling(req);
++  if (!caller) return fail("Not allowed", 401);
++  const { action } = await params;
++  let body: Record<string, unknown>;
++  try {
++    body = (await req.json()) as Record<string, unknown>;
++  } catch {
++    return fail("Send JSON");
++  }
++
++  if (action === "book") {
++    try {
++      return await book(body as BookBody, caller.via === "session" ? caller.userId : undefined);
++    } catch (err) {
++      const message = err instanceof Error ? err.message : String(err);
++      const friendly =
++        /no_available_users_found|not available|already has booking|booking_time_out_of_bounds/i.test(message)
++          ? `That time isn't free (${message}). Use "override": true to book it anyway.`
++          : message;
++      return fail(friendly, 409);
++    }
++  }
++
++  if (action === "cancel") {
++    const uid = String(body.uid || "");
++    if (!uid) return fail("Give the booking's uid");
++    const booking = await prisma.booking.findUnique({ where: { uid }, select: { userId: true, status: true } });
++    if (!booking) return fail("No booking with that uid", 404);
++    if (booking.status === "CANCELLED") return json({ ok: true, alreadyCancelled: true });
++    try {
++      await handleCancelBooking({
++      bookingData: {
++        uid,
++        cancellationReason: String(body.reason || "Cancelled by Stori Cymru"),
++        skipCancellationReasonValidation: true,
++      },
++      userId: booking.userId ?? undefined,
++      });
++    } catch (err) {
++      return fail(err instanceof Error ? err.message : String(err), 409);
++    }
++    return json({ ok: true, cancelled: uid });
++  }
++
++  return fail("Unknown address", 404);
++}
++
++async function book(b: BookBody, actingUserId?: number) {
++  const eventTypeId = Number(b.eventTypeId);
++  const start = parseWhen(b.start);
++  const name = String(b.name || "").trim();
++  const email = String(b.email || "").trim();
++  if (!eventTypeId || !start || !name || !email) {
++    return fail("Give eventTypeId, start (YYYY-MM-DDTHH:mm, UK time), name and email");
++  }
++  const types = await eventTypeList();
++  const et = types.find((t) => t.id === eventTypeId);
++  if (!et) return fail("No event type with that id", 404);
++  const duration = Number(b.duration) || et.defaultLength;
++  if (!b.override && !et.lengths.includes(duration)) {
++    return fail(`${et.title} can be ${et.lengths.join(", ")} minutes long`);
++  }
++
++  // Where: the guest picks from the event type's locations; default to the first one.
++  const wanted = b.location?.type ? et.locations.find((l) => l.type === b.location?.type) : et.locations[0];
++  if (b.location?.type && !wanted) {
++    return fail(`${et.title} offers: ${et.locations.map((l) => l.type).join(", ")}`);
++  }
++  if (wanted?.needsValue && !b.location?.value) {
++    return fail(`Location "${wanted.label}" needs a value (an address, phone number or place)`);
++  }
++
++  const responses: Record<string, unknown> = {
++    name,
++    email,
++    guests: [],
++    notes: b.notes || "",
++    ...(wanted ? { location: { value: wanted.type, optionValue: b.location?.value || "" } } : {}),
++    ...(b.language ? { language: b.language } : {}),
++    ...(b.answers || {}),
++  };
++  const phoneQuestion = et.questions.find((q) => q.type === "phone");
++  if (phoneQuestion && b.phone) responses[phoneQuestion.name] = b.phone;
++  const missing = et.questions.filter((q) => q.required && !responses[q.name]).map((q) => `${q.name} (${q.label})`);
++  if (missing.length) return fail(`${et.title} also needs: ${missing.join(", ")}`);
++
++  const booking = await getRegularBookingService().createBooking({
++    bookingData: {
++      responses,
++      user: et.profile,
++      start: start.format(),
++      end: start.add(duration, "minute").format(),
++      eventTypeId,
++      eventTypeSlug: et.slug,
++      timeZone: TZ,
++      language: "en",
++      metadata: {},
++      hasHashedBookingLink: false,
++      creationSource: CreationSource.WEBAPP,
++    },
++    bookingMeta: {
++      userId: actingUserId ?? -1,
++      hostname: "cwrdd.stori.cymru",
++      skipAvailabilityCheck: !!b.override,
++      skipEventLimitsCheck: !!b.override,
++      noEmail: b.sendEmails === false,
++    },
++  });
++  const uid = String(booking.uid || "");
++  const saved = uid ? await prisma.booking.findUnique({ where: { uid }, select: { title: true } }) : null;
++  return json({
++    ok: true,
++    uid,
++    title: saved?.title || "",
++    start: ukTime(start.toDate()),
++    end: start.add(duration, "minute").tz(TZ).format("HH:mm"),
++    override: !!b.override,
++    emailsSent: b.sendEmails !== false,
++    manageUrl: `https://cwrdd.stori.cymru/booking/${uid}`,
++  });
++}
+diff --git a/apps/web/app/api/stori/v1/_lib.ts b/apps/web/app/api/stori/v1/_lib.ts
+new file mode 100644
+index 0000000..9b9c447
+--- /dev/null
++++ b/apps/web/app/api/stori/v1/_lib.ts
+@@ -0,0 +1,101 @@
++// Stori Cymru: the private connection Cylch (and its Claude connector) uses to work with Cwrdd.
++// Every call carries "Authorization: Bearer <key>"; only the key's SHA-256 is kept, in STORI_API_KEY_SHA256.
++// An admin signed in to Cwrdd may also use it from the browser (the "Book manually" page).
++import crypto from "node:crypto";
++
++import dayjs from "@calcom/dayjs";
++import prisma from "@calcom/prisma";
++import { getToken } from "next-auth/jwt";
++import type { NextRequest } from "next/server";
++import { NextResponse } from "next/server";
++
++export const TZ = "Europe/London";
++
++export type Caller = { via: "key" } | { via: "session"; userId: number };
++
++export async function whoIsCalling(req: NextRequest): Promise<Caller | null> {
++  const want = (process.env.STORI_API_KEY_SHA256 || "").trim().toLowerCase();
++  const auth = req.headers.get("authorization") || "";
++  const key = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
++  if (want && key) {
++    const got = crypto.createHash("sha256").update(key).digest("hex");
++    if (got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) {
++      return { via: "key" };
++    }
++  }
++  const secret = process.env.NEXTAUTH_SECRET;
++  const token = secret ? await getToken({ req, secret }) : null;
++  if (token?.sub) {
++    const impersonatedBy = token.impersonatedBy as { id?: number } | undefined;
++    const actorId = Number(impersonatedBy?.id ?? token.sub);
++    const actor = await prisma.user.findUnique({ where: { id: actorId }, select: { id: true, role: true } });
++    if (actor?.role === "ADMIN") {
++      // A browser call that changes something must come from Cwrdd's own pages.
++      const site = req.headers.get("sec-fetch-site");
++      if (req.method !== "GET" && site && site !== "same-origin") return null;
++      return { via: "session", userId: actor.id };
++    }
++  }
++  return null;
++}
++
++export const json = (body: unknown, status = 200) =>
++  NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
++
++export const fail = (message: string, status = 400) => json({ ok: false, error: message }, status);
++
++/** A time the caller gave: ISO with an offset, or "YYYY-MM-DDTHH:mm" read as UK time. */
++export function parseWhen(value: unknown) {
++  const text = String(value || "").trim();
++  if (!text) return null;
++  const hasZone = /([zZ]|[+-]\d\d:?\d\d)$/.test(text);
++  const d = hasZone ? dayjs(text) : dayjs.tz(text.length <= 10 ? `${text}T00:00` : text, TZ);
++  return d.isValid() ? d : null;
++}
++
++export const ukTime = (d: Date | string) => dayjs(d).tz(TZ).format("ddd D MMM YYYY HH:mm");
++
++/** Event types with what a caller needs to book them. */
++export async function eventTypeList() {
++  const rows = await prisma.eventType.findMany({
++    where: { userId: { not: null }, teamId: null },
++    select: {
++      id: true,
++      slug: true,
++      title: true,
++      length: true,
++      hidden: true,
++      metadata: true,
++      locations: true,
++      bookingFields: true,
++      requiresConfirmation: true,
++      owner: { select: { username: true, name: true } },
++    },
++    orderBy: [{ userId: "asc" }, { id: "asc" }],
++  });
++  return rows.map((e) => {
++    const meta = (e.metadata || {}) as { multipleDuration?: number[] };
++    const fields = (Array.isArray(e.bookingFields) ? e.bookingFields : []) as Array<Record<string, unknown>>;
++    const locations = (Array.isArray(e.locations) ? e.locations : []) as Array<Record<string, unknown>>;
++    return {
++      id: e.id,
++      profile: e.owner?.username || "",
++      profileName: e.owner?.name || "",
++      slug: e.slug,
++      title: e.title,
++      lengths: meta.multipleDuration?.length ? meta.multipleDuration : [e.length],
++      defaultLength: e.length,
++      hidden: e.hidden,
++      needsApproval: e.requiresConfirmation,
++      bookingUrl: `https://cwrdd.stori.cymru/${e.owner?.username}/${e.slug}`,
++      locations: locations.map((l) => ({
++        type: String(l.type || ""),
++        label: String(l.customLabel || l.address || l.type || ""),
++        needsValue: ["attendeeInPerson", "phone", "somewhereElse"].includes(String(l.type)),
++      })),
++      questions: fields
++        .filter((f) => f.editable === "user" && !f.hidden)
++        .map((f) => ({ name: String(f.name), label: String(f.label || f.name), type: String(f.type), required: !!f.required })),
++    };
++  });
 +}
 diff --git a/apps/web/app/layout.tsx b/apps/web/app/layout.tsx
 index 9a6dd27..b990849 100644
@@ -1554,15 +1995,16 @@ index 356db40..d97125d 100644
            />
          )}
 diff --git a/turbo.json b/turbo.json
-index 8b40d67..099014a 100644
+index 8b40d67..2fa16c7 100644
 --- a/turbo.json
 +++ b/turbo.json
-@@ -243,6 +243,8 @@
+@@ -243,6 +243,9 @@
      "OUTLOOK_LOGIN_ENABLED",
      "CAL_VIDEO_RECORDING_TOKEN_SECRET",
      "ORGANIZER_EMAIL_EXEMPT_DOMAINS",
 +    "STORI_HOST_INVITE_EVENT_TYPES",
 +    "STORI_OPTIONAL_INVITES",
++    "STORI_API_KEY_SHA256",
      "SLOTS_CACHE_TTL",
      "CSP_POLICY",
      "NEXT_PUBLIC_API_V2_URL",
