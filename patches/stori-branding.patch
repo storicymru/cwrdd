@@ -647,17 +647,18 @@ index 0929719..d0eb7a8 100644
    },
    dirName: "zoomvideo",
 diff --git a/packages/emails/src/components/BaseEmailHtml.tsx b/packages/emails/src/components/BaseEmailHtml.tsx
-index 3297dd2..c4afa6c 100644
+index 3297dd2..8bcf210 100644
 --- a/packages/emails/src/components/BaseEmailHtml.tsx
 +++ b/packages/emails/src/components/BaseEmailHtml.tsx
-@@ -24,12 +24,15 @@ export const BaseEmailHtml = (props: {
+@@ -24,12 +24,16 @@ export const BaseEmailHtml = (props: {
    subtitle?: React.ReactNode | string;
    headerType?: BodyHeadType;
    hideLogo?: boolean;
 +  /** Stori Cymru: "iago" gives the email Iago's logo, mark and background. */
 +  brand?: "iago";
  }) => {
-+  const pageBackground = props.brand === "iago" ? "#f4f4f0" : "#efebe5";
++  // Stori Cymru (3 Dec 2026, James): a white page with the details on a light warm grey card.
++  const pageBackground = "#ffffff";
    return (
      <Html>
        <EmailHead title={props.subject} />
@@ -668,8 +669,15 @@ index 3297dd2..c4afa6c 100644
            <RawHtml
              html={`<!--[if mso | IE]><table align="center" border="0" cellpadding="0" cellspacing="0" class="" style="width:600px;" width="600" ><tr><td style="line-height:0px;font-size:0px;mso-line-height-rule:exactly;"><![endif]-->`}
            />
-@@ -59,7 +62,7 @@ export const BaseEmailHtml = (props: {
-               backgroundColor: "#FFFFFF",
+@@ -54,12 +58,12 @@ export const BaseEmailHtml = (props: {
+               margin: "0px auto",
+               maxWidth: 600,
+               borderRadius: "8px",
+-              border: "1px solid #E5E7EB",
++              border: "1px solid #e2ddd5",
+               padding: "2px",
+-              backgroundColor: "#FFFFFF",
++              backgroundColor: "#f4f1ec",
              }}>
              {props.headerType && (
 -              <EmailSchedulingBodyHeader headerType={props.headerType} headStyles={{ border: 0 }} />
@@ -677,7 +685,56 @@ index 3297dd2..c4afa6c 100644
              )}
              {props.title && (
                <EmailScheduledBodyHeaderContent
-@@ -197,7 +200,10 @@ export const BaseEmailHtml = (props: {
+@@ -73,19 +77,19 @@ export const BaseEmailHtml = (props: {
+             )}
+ 
+             <RawHtml
+-              html={`<!--[if mso | IE]></td></tr></table><table align="center" border="0" cellpadding="0" cellspacing="0" className="" style="width:600px;" width="600" bgcolor="#FFFFFF" ><tr><td style="line-height:0px;font-size:0px;mso-line-height-rule:exactly;"><![endif]-->`}
++              html={`<!--[if mso | IE]></td></tr></table><table align="center" border="0" cellpadding="0" cellspacing="0" className="" style="width:600px;" width="600" bgcolor="#f4f1ec" ><tr><td style="line-height:0px;font-size:0px;mso-line-height-rule:exactly;"><![endif]-->`}
+             />
+             <div
+               style={{
+-                background: "#FFFFFF",
+-                backgroundColor: "#FFFFFF",
++                background: "#f4f1ec",
++                backgroundColor: "#f4f1ec",
+                 margin: "0px auto",
+                 maxWidth: 600,
+               }}>
+               <Row
+                 align="center"
+                 border="0"
+-                style={{ background: "#FFFFFF", backgroundColor: "#FFFFFF", width: "100%" }}>
++                style={{ background: "#f4f1ec", backgroundColor: "#f4f1ec", width: "100%" }}>
+                 <td
+                   style={{
+                     direction: "ltr",
+@@ -128,20 +132,20 @@ export const BaseEmailHtml = (props: {
+             </div>
+             {props.callToAction && <EmailSchedulingBodyDivider headStyles={{ border: 0 }} />}
+             <RawHtml
+-              html={`<!--[if mso | IE]></td></tr></table><table align="center" border="0" cellpadding="0" cellspacing="0" className="" style="width:600px;" width="600" bgcolor="#FFFFFF" ><tr><td style="line-height:0px;font-size:0px;mso-line-height-rule:exactly;"><![endif]-->`}
++              html={`<!--[if mso | IE]></td></tr></table><table align="center" border="0" cellpadding="0" cellspacing="0" className="" style="width:600px;" width="600" bgcolor="#f4f1ec" ><tr><td style="line-height:0px;font-size:0px;mso-line-height-rule:exactly;"><![endif]-->`}
+             />
+ 
+             <div
+               style={{
+-                background: "#FFFFFF",
+-                backgroundColor: "#FFFFFF",
++                background: "#f4f1ec",
++                backgroundColor: "#f4f1ec",
+                 margin: "0px auto",
+                 maxWidth: 600,
+               }}>
+               <Row
+                 align="center"
+                 border="0"
+-                style={{ background: "#FFFFFF", backgroundColor: "#FFFFFF", width: "100%" }}>
++                style={{ background: "#f4f1ec", backgroundColor: "#f4f1ec", width: "100%" }}>
+                 <td
+                   style={{
+                     direction: "ltr",
+@@ -197,7 +201,10 @@ export const BaseEmailHtml = (props: {
                </Row>
              </div>
            </div>
@@ -760,6 +817,45 @@ index 2292b62..014d423 100644
                          />
                        </a>
                      </td>
+diff --git a/packages/emails/src/components/EmailCommonDivider.tsx b/packages/emails/src/components/EmailCommonDivider.tsx
+index 31a9755..fb634c3 100644
+--- a/packages/emails/src/components/EmailCommonDivider.tsx
++++ b/packages/emails/src/components/EmailCommonDivider.tsx
+@@ -16,12 +16,12 @@ const EmailCommonDivider = ({
+   return (
+     <>
+       <RawHtml
+-        html={`<!--[if mso | IE]></td></tr></table><table align="center" border="0" cellpadding="0" cellspacing="0" class="" style="width:600px;" width="600" bgcolor="#FFFFFF" ><tr><td style="line-height:0px;font-size:0px;mso-line-height-rule:exactly;"><![endif]-->`}
++        html={`<!--[if mso | IE]></td></tr></table><table align="center" border="0" cellpadding="0" cellspacing="0" class="" style="width:600px;" width="600" bgcolor="#f4f1ec" ><tr><td style="line-height:0px;font-size:0px;mso-line-height-rule:exactly;"><![endif]-->`}
+       />
+       <div
+         style={{
+-          background: "#FFFFFF",
+-          backgroundColor: "#FFFFFF",
++          background: "#f4f1ec",
++          backgroundColor: "#f4f1ec",
+           margin: "0px auto",
+           maxWidth: 600,
+         }}>
+@@ -29,14 +29,14 @@ const EmailCommonDivider = ({
+           align="center"
+           border="0"
+           style={{
+-            background: "#FFFFFF",
+-            backgroundColor: "#FFFFFF",
++            background: "#f4f1ec",
++            backgroundColor: "#f4f1ec",
+             width: "100%",
+           }}>
+           <td
+             style={{
+-              borderLeft: "1px solid #E1E1E1",
+-              borderRight: "1px solid #E1E1E1",
++              borderLeft: "1px solid #e2ddd5",
++              borderRight: "1px solid #e2ddd5",
+               direction: "ltr",
+               fontSize: 0,
+               padding: "15px 0px 0 0px",
 diff --git a/packages/emails/src/components/EmailSchedulingBodyHeader.tsx b/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
 index b74c9b2..9122255 100644
 --- a/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
@@ -858,6 +954,55 @@ index b74c9b2..9122255 100644
              </td>
            </Row>
          </td>
+diff --git a/packages/emails/src/components/LocationInfo.tsx b/packages/emails/src/components/LocationInfo.tsx
+index 999d523..f7e11d8 100644
+--- a/packages/emails/src/components/LocationInfo.tsx
++++ b/packages/emails/src/components/LocationInfo.tsx
+@@ -6,6 +6,35 @@ import type { CalendarEvent } from "@calcom/types/Calendar";
+ 
+ import { Info } from "./Info";
+ 
++// Stori Cymru: "Join Zoom meeting" / "Join Teams meeting" as a pill button, in the service's own colour.
++function JoinButton({ url }: { url: string }) {
++  const zoom = /zoom\.us\//i.test(url);
++  const teams = /teams\.(microsoft|live)\.com/i.test(url);
++  const label = zoom ? "Join Zoom meeting" : teams ? "Join Teams meeting" : "Join the meeting";
++  const colour = zoom ? "#0b5cff" : teams ? "#4b53bc" : "#1e1f21";
++  return (
++    <div style={{ margin: "10px 0 14px" }}>
++      <a
++        href={url}
++        target="_blank"
++        rel="noreferrer"
++        style={{
++          display: "inline-block",
++          backgroundColor: colour,
++          color: "#ffffff",
++          fontWeight: 600,
++          fontSize: "15px",
++          lineHeight: "20px",
++          textDecoration: "none",
++          padding: "11px 22px",
++          borderRadius: "999px",
++        }}>
++        {label}
++      </a>
++    </div>
++  );
++}
++
+ export function LocationInfo(props: { calEvent: CalendarEvent; t: TFunction }) {
+   const { t } = props;
+ 
+@@ -43,6 +72,8 @@ export function LocationInfo(props: { calEvent: CalendarEvent; t: TFunction }) {
+         extraInfo={
+           meetingUrl && (
+             <div style={{ color: "#494949", fontWeight: 400, lineHeight: "24px" }}>
++              {/* Stori Cymru: a button to join, with the link written out underneath for anyone who can't click it */}
++              <JoinButton url={meetingUrl} />
+               <>
+                 {t("meeting_url")}:{" "}
+                 <a href={meetingUrl} title={t("meeting_url")} style={{ color: "#3E3E3E" }}>
 diff --git a/packages/emails/src/templates/BaseScheduledEmail.tsx b/packages/emails/src/templates/BaseScheduledEmail.tsx
 index 436e69d..7cd5644 100644
 --- a/packages/emails/src/templates/BaseScheduledEmail.tsx
