@@ -647,7 +647,7 @@ index 0929719..d0eb7a8 100644
    },
    dirName: "zoomvideo",
 diff --git a/packages/emails/src/components/BaseEmailHtml.tsx b/packages/emails/src/components/BaseEmailHtml.tsx
-index 3297dd2..8eb0b44 100644
+index 3297dd2..c4afa6c 100644
 --- a/packages/emails/src/components/BaseEmailHtml.tsx
 +++ b/packages/emails/src/components/BaseEmailHtml.tsx
 @@ -24,12 +24,15 @@ export const BaseEmailHtml = (props: {
@@ -677,13 +677,15 @@ index 3297dd2..8eb0b44 100644
              )}
              {props.title && (
                <EmailScheduledBodyHeaderContent
-@@ -197,7 +200,8 @@ export const BaseEmailHtml = (props: {
+@@ -197,7 +200,10 @@ export const BaseEmailHtml = (props: {
                </Row>
              </div>
            </div>
 -          {!Boolean(props.hideLogo) && <EmailBodyLogo />}
 +          {/* Stori Cymru: with a header the logo is already at the top; only header-less emails keep it underneath. */}
-+          {!Boolean(props.hideLogo) && !props.headerType && <EmailBodyLogo brand={props.brand} />}
++          {!Boolean(props.hideLogo) && (!props.headerType || props.headerType === "xCircle") && (
++            <EmailBodyLogo brand={props.brand} />
++          )}
            <RawHtml html="<!--[if mso | IE]></td></tr></table><![endif]-->" />
          </div>
        </body>
@@ -759,10 +761,10 @@ index 2292b62..014d423 100644
                        </a>
                      </td>
 diff --git a/packages/emails/src/components/EmailSchedulingBodyHeader.tsx b/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
-index b74c9b2..28497ea 100644
+index b74c9b2..9122255 100644
 --- a/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
 +++ b/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
-@@ -1,27 +1,31 @@
+@@ -1,27 +1,36 @@
  import type { CSSProperties } from "react";
  
 -import { BASE_URL } from "@calcom/lib/constants";
@@ -805,12 +807,17 @@ index b74c9b2..28497ea 100644
 +  brand?: "iago";
 +}) => {
 +  const iago = props.brand === "iago";
-+  const image = `${MAIL_IMAGES}${iago ? "iago-mail-logo.png" : "cwrdd-mail-logo.png"}`;
++  // A cancellation keeps its red cross, so it reads as cancelled at a glance; its logo stays under the card.
++  const cancelled = props.headerType === "xCircle";
++  const image = cancelled
++    ? `${MAIL_IMAGES}cwrdd-mail-cancel.png`
++    : `${MAIL_IMAGES}${iago ? "iago-mail-logo.png" : "cwrdd-mail-logo.png"}`;
 +  const link = iago ? "https://www.iago.cymru" : "https://stori.cymru";
++  const size = cancelled ? { width: 64, height: 64 } : { width: 176, height: 66 };
  
    return (
      <>
-@@ -35,22 +39,24 @@ const EmailSchedulingBodyHeader = (props: { headerType: BodyHeadType; headStyles
+@@ -35,22 +44,24 @@ const EmailSchedulingBodyHeader = (props: { headerType: BodyHeadType; headStyles
              wordBreak: "break-word",
            }}>
            <Row border="0" role="presentation" style={{ borderCollapse: "collapse", borderSpacing: "0px" }}>
@@ -830,22 +837,22 @@ index b74c9b2..28497ea 100644
 -                width="64"
 -                alt=""
 -              />
-+            <td style={{ width: 176 }}>
++            <td style={{ width: size.width }}>
 +              <a href={link} target="_blank" rel="noreferrer">
 +                <img
-+                  height="66"
++                  height={size.height}
 +                  src={image}
 +                  style={{
 +                    border: "0",
 +                    display: "block",
 +                    outline: "none",
 +                    textDecoration: "none",
-+                    height: "66px",
++                    height: `${size.height}px`,
 +                    width: "100%",
 +                    fontSize: "13px",
 +                  }}
-+                  width="176"
-+                  alt={iago ? "Iago" : "Stori Cymru"}
++                  width={size.width}
++                  alt={cancelled ? "Cancelled" : iago ? "Iago" : "Stori Cymru"}
 +                />
 +              </a>
              </td>
