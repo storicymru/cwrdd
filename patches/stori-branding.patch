@@ -58,6 +58,54 @@ index d08bf51..c9f5c04 100644
      false,
      WEBAPP_URL,
      `/${decodeParams(await params).user}`
+diff --git a/apps/web/app/(use-page-wrapper)/(main-nav)/bookings/[status]/page.tsx b/apps/web/app/(use-page-wrapper)/(main-nav)/bookings/[status]/page.tsx
+index 3b02f95..c0be588 100644
+--- a/apps/web/app/(use-page-wrapper)/(main-nav)/bookings/[status]/page.tsx
++++ b/apps/web/app/(use-page-wrapper)/(main-nav)/bookings/[status]/page.tsx
+@@ -4,6 +4,7 @@ import { prisma } from "@calcom/prisma";
+ import { buildLegacyRequest } from "@lib/buildLegacyCtx";
+ import type { PageProps } from "app/_types";
+ import { _generateMetadata, getTranslate } from "app/_utils";
++import { StoriBookManuallyButton } from "~/bookings/components/StoriBookManuallyButton";
+ import { ShellMainAppDir } from "app/(use-page-wrapper)/(main-nav)/ShellMainAppDir";
+ import { cookies, headers } from "next/headers";
+ import { redirect } from "next/navigation";
+@@ -54,7 +55,8 @@ const Page = async ({ params }: PageProps) => {
+             heading: t("bookings"),
+             subtitle: t("bookings_description"),
+           }
+-        : {})}>
++        : {})}
++      CTA={<StoriBookManuallyButton />}>
+       <BookingsList
+         status={parsed.data.status}
+         userId={userId}
+diff --git a/apps/web/app/(use-page-wrapper)/(main-nav)/event-types/EventTypesWrapper.tsx b/apps/web/app/(use-page-wrapper)/(main-nav)/event-types/EventTypesWrapper.tsx
+index 1ce0d45..6a5ef18 100644
+--- a/apps/web/app/(use-page-wrapper)/(main-nav)/event-types/EventTypesWrapper.tsx
++++ b/apps/web/app/(use-page-wrapper)/(main-nav)/event-types/EventTypesWrapper.tsx
+@@ -6,6 +6,7 @@ import { ShellMainAppDir } from "app/(use-page-wrapper)/(main-nav)/ShellMainAppD
+ import type { ReactElement } from "react";
+ import { useState } from "react";
+ 
++import { StoriBookManuallyButton } from "~/bookings/components/StoriBookManuallyButton";
+ import EventTypes, { EventTypesCTA, SearchContext } from "~/event-types/views/event-types-listing-view";
+ 
+ type GetUserEventGroupsResponse = Parameters<typeof EventTypesCTA>[0]["userEventGroupsData"];
+@@ -15,7 +16,12 @@ const CTAWithContext = ({
+ }: {
+   userEventGroupsData: GetUserEventGroupsResponse;
+ }): ReactElement => {
+-  return <EventTypesCTA userEventGroupsData={userEventGroupsData} />;
++  return (
++    <div className="flex items-center gap-2">
++      <StoriBookManuallyButton />
++      <EventTypesCTA userEventGroupsData={userEventGroupsData} />
++    </div>
++  );
+ };
+ 
+ export function EventTypesWrapper({
 diff --git a/apps/web/app/_utils.tsx b/apps/web/app/_utils.tsx
 index d750f51..afe74a7 100644
 --- a/apps/web/app/_utils.tsx
@@ -135,12 +183,53 @@ index 288e702..68ffba5 100644
      const ogConfig = {
        width: 1200,
        height: 630,
+diff --git a/apps/web/app/api/stori/anytime/route.ts b/apps/web/app/api/stori/anytime/route.ts
+new file mode 100644
+index 0000000..f4f7ef5
+--- /dev/null
++++ b/apps/web/app/api/stori/anytime/route.ts
+@@ -0,0 +1,35 @@
++// Stori Cymru: the team switch on booking pages (James, 4 Dec 2026). GET says whether the visitor is a signed-in
++// admin and whether "every time" is on; POST {"on": true|false} turns it on or off. It is a cookie that lasts
++// 12 hours, and it only counts with an admin session (see packages/features/auth/lib/storiAnytime.ts).
++import { ANYTIME_COOKIE } from "@calcom/features/auth/lib/storiAnytime";
++import type { NextRequest } from "next/server";
++
++import { json, whoIsCalling } from "../v1/_lib";
++
++export const dynamic = "force-dynamic";
++
++export async function GET(req: NextRequest) {
++  const caller = await whoIsCalling(req);
++  const team = caller?.via === "session";
++  return json({ ok: true, team, on: team && req.cookies.get(ANYTIME_COOKIE)?.value === "1" });
++}
++
++export async function POST(req: NextRequest) {
++  const caller = await whoIsCalling(req);
++  if (caller?.via !== "session") return json({ ok: false, error: "Sign in to Cwrdd first." }, 401);
++  let on = false;
++  try {
++    on = !!(await req.json())?.on;
++  } catch {
++    on = false;
++  }
++  const res = json({ ok: true, team: true, on });
++  res.cookies.set(ANYTIME_COOKIE, on ? "1" : "", {
++    path: "/",
++    httpOnly: true,
++    secure: true,
++    sameSite: "lax",
++    maxAge: on ? 12 * 60 * 60 : 0,
++  });
++  return res;
++}
 diff --git a/apps/web/app/api/stori/book-manually/route.ts b/apps/web/app/api/stori/book-manually/route.ts
 new file mode 100644
-index 0000000..5d8fe6b
+index 0000000..2ada1d4
 --- /dev/null
 +++ b/apps/web/app/api/stori/book-manually/route.ts
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,91 @@
 +// Stori Cymru: "Book manually" (James, 4 Dec 2026). An admin books any of the profiles' event types for a
 +// client on any day and time, outside the hours the event type normally offers. The page posts to
 +// /api/stori/v1/book with "override": true. Opened at cwrdd.stori.cymru/book-manually.
@@ -159,15 +248,22 @@ index 0000000..5d8fe6b
 +export async function GET(req: NextRequest) {
 +  const caller = await whoIsCalling(req);
 +  if (!caller || caller.via !== "session") {
-+    return NextResponse.redirect(new URL("/auth/login?callbackUrl=%2Fbook-manually", WEBAPP_URL));
++    return NextResponse.redirect(
++      new URL(`/auth/login?callbackUrl=${encodeURIComponent(`/api/stori/book-manually${req.nextUrl.search}`)}`, WEBAPP_URL)
++    );
 +  }
 +  const types = (await eventTypeList()).filter((t) => !!t.profile);
++  // Opened from an event type or a booking page: start with that event type (and day) chosen.
++  const wantType = Number(req.nextUrl.searchParams.get("eventTypeId")) || 0;
++  const wantDate = /^\d{4}-\d{2}-\d{2}$/.test(req.nextUrl.searchParams.get("date") || "")
++    ? (req.nextUrl.searchParams.get("date") as string)
++    : "";
 +  const profiles = await prisma.user.findMany({ select: { username: true, name: true } });
 +  const nameOf = new Map(profiles.map((p) => [p.username || "", p.name || p.username || ""]));
 +  const options = types
 +    .map(
 +      (t) =>
-+        `<option value="${t.id}" data-lengths="${t.lengths.join(",")}" data-locations="${esc(JSON.stringify(t.locations))}">${esc(nameOf.get(t.profile) || t.profile)} – ${esc(t.title)}${t.hidden ? " (private)" : ""}</option>`
++        `<option value="${t.id}"${t.id === wantType ? " selected" : ""} data-lengths="${t.lengths.join(",")}" data-locations="${esc(JSON.stringify(t.locations))}">${esc(nameOf.get(t.profile) || t.profile)} – ${esc(t.title)}${t.hidden ? " (private)" : ""}</option>`
 +    )
 +    .join("");
 +  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Book manually | Cwrdd</title>
@@ -192,7 +288,7 @@ index 0000000..5d8fe6b
 +<p class="lead">Book a meeting or filming day on any date and time, even outside the hours the event type normally offers. It still goes into the right calendars.</p>
 +<form id="f">
 +<label for="et">Event type</label><select id="et" required>${options}</select>
-+<div class="row"><div><label for="date">Date</label><input id="date" type="date" required></div>
++<div class="row"><div><label for="date">Date</label><input id="date" type="date" value="${wantDate}" required></div>
 +<div><label for="time">Start time</label><input id="time" type="time" step="900" required></div>
 +<div><label for="len">Length (minutes)</label><input id="len" type="number" min="5" step="5" required></div></div>
 +<div class="row"><div><label for="name">Client name</label><input id="name" required></div>
@@ -802,10 +898,18 @@ index 1f77f10..b922930 100644
  
            {/* Heading */}
 diff --git a/apps/web/modules/bookings/components/Booker.tsx b/apps/web/modules/bookings/components/Booker.tsx
-index 3085147..57f9522 100644
+index 3085147..e418fa5 100644
 --- a/apps/web/modules/bookings/components/Booker.tsx
 +++ b/apps/web/modules/bookings/components/Booker.tsx
-@@ -377,7 +377,9 @@ const BookerComponent = ({
+@@ -49,6 +49,7 @@ import { HavingTroubleFindingTime } from "./HavingTroubleFindingTime";
+ import { LargeCalendar } from "./LargeCalendar";
+ import { OverlayCalendar } from "./OverlayCalendar/OverlayCalendar";
+ import { SlotSelectionModalHeader } from "./SlotSelectionModalHeader";
++import { StoriTeamSwitch } from "./StoriTeamSwitch";
+ import { NotFound } from "./Unavailable";
+ import { VerifyCodeDialog } from "./VerifyCodeDialog";
+ 
+@@ -377,7 +378,9 @@ const BookerComponent = ({
                    isMobile={isMobile}
                    nextSlots={nextSlots}
                    renderOverlay={() => {
@@ -816,6 +920,110 @@ index 3085147..57f9522 100644
                      return (
                        <OverlayCalendar
                          isOverlayCalendarEnabled={isOverlayCalendarEnabled}
+@@ -430,6 +433,9 @@ const BookerComponent = ({
+                     {eventMetaChildren}
+                   </EventMeta>
+                 )}
++                {!isPlatform && event.data && (
++                  <StoriTeamSwitch eventTypeId={event.data.id} date={selectedDate} />
++                )}
+                 {layout !== BookerLayouts.MONTH_VIEW &&
+                   !(layout === "mobile" && bookerState === "booking") && (
+                     <div className="mt-auto px-5 py-3">
+diff --git a/apps/web/modules/bookings/components/StoriBookManuallyButton.tsx b/apps/web/modules/bookings/components/StoriBookManuallyButton.tsx
+new file mode 100644
+index 0000000..bc33496
+--- /dev/null
++++ b/apps/web/modules/bookings/components/StoriBookManuallyButton.tsx
+@@ -0,0 +1,11 @@
++// Stori Cymru: "Book manually" in the page header of Event Types and Bookings. A plain link, not a Next.js
++// Link, because the form is an API route rather than a page.
++export function StoriBookManuallyButton() {
++  return (
++    <a
++      href="/api/stori/book-manually"
++      className="border-default text-emphasis hover:bg-muted inline-flex h-9 items-center whitespace-nowrap rounded-[10px] border px-3 text-sm font-medium">
++      Book manually
++    </a>
++  );
++}
+diff --git a/apps/web/modules/bookings/components/StoriTeamSwitch.tsx b/apps/web/modules/bookings/components/StoriTeamSwitch.tsx
+new file mode 100644
+index 0000000..8c402e1
+--- /dev/null
++++ b/apps/web/modules/bookings/components/StoriTeamSwitch.tsx
+@@ -0,0 +1,71 @@
++// Stori Cymru: shown on a booking page only to a signed-in admin. "Show every time" offers every half hour of
++// every day (07:00–20:30 UK time) and lets them book outside the event type's hours; "Book manually" opens the
++// manual booking form for this event type. Clients never see it.
++import { useEffect, useState } from "react";
++
++type State = { team: boolean; on: boolean };
++
++export function StoriTeamSwitch({ eventTypeId, date }: { eventTypeId?: number; date?: string | null }) {
++  const [state, setState] = useState<State | null>(null);
++  const [busy, setBusy] = useState(false);
++
++  useEffect(() => {
++    let live = true;
++    fetch("/api/stori/anytime", { credentials: "same-origin" })
++      .then((r) => (r.ok ? r.json() : null))
++      .then((d) => live && d && setState({ team: !!d.team, on: !!d.on }))
++      .catch(() => undefined);
++    return () => {
++      live = false;
++    };
++  }, []);
++
++  if (!state?.team) return null;
++
++  const flip = async () => {
++    setBusy(true);
++    try {
++      await fetch("/api/stori/anytime", {
++        method: "POST",
++        credentials: "same-origin",
++        headers: { "content-type": "application/json" },
++        body: JSON.stringify({ on: !state.on }),
++      });
++    } finally {
++      window.location.reload();
++    }
++  };
++
++  const manual = new URLSearchParams();
++  if (eventTypeId) manual.set("eventTypeId", String(eventTypeId));
++  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) manual.set("date", date);
++
++  return (
++    <div
++      className="mx-5 mt-3 rounded-xl border px-4 py-3 text-sm"
++      style={{ borderColor: "#e2ddd5", background: state.on ? "#f6dcdc" : "#f4f1ec", color: "#1e1f21" }}>
++      <p className="m-0 font-bold">{state.on ? "Team view: every time shown" : "Team view"}</p>
++      <p className="m-0 mt-1" style={{ color: "#5f6063" }}>
++        {state.on
++          ? "Every half hour from 07:00 to 20:30, any day, even outside the hours or when you're busy. Check your calendar before you pick."
++          : "Only you can see this. Clients see the normal times."}
++      </p>
++      <div className="mt-3 flex flex-wrap gap-2">
++        <button
++          type="button"
++          disabled={busy}
++          onClick={flip}
++          className="rounded-full px-4 py-2 font-bold"
++          style={{ background: state.on ? "#ffffff" : "#cb2c30", color: state.on ? "#1e1f21" : "#ffffff", border: state.on ? "1px solid #1e1f21" : "0" }}>
++          {state.on ? "Back to normal times" : "Show every time"}
++        </button>
++        <a
++          href={`/api/stori/book-manually${manual.toString() ? `?${manual.toString()}` : ""}`}
++          className="rounded-full px-4 py-2 font-bold"
++          style={{ border: "1px solid #e2ddd5", background: "#ffffff", color: "#1e1f21", textDecoration: "none" }}>
++          Book manually
++        </a>
++      </div>
++    </div>
++  );
++}
 diff --git a/apps/web/modules/bookings/components/event-meta/Duration.tsx b/apps/web/modules/bookings/components/event-meta/Duration.tsx
 index 8d51789..8545bc0 100644
 --- a/apps/web/modules/bookings/components/event-meta/Duration.tsx
@@ -983,6 +1191,34 @@ index 040fa6c..c839258 100644
                    </div>
                    <EventTypeDescription eventType={type} isPublic={true} shortenDescription />
                  </div>
+diff --git a/apps/web/pages/api/book/event.ts b/apps/web/pages/api/book/event.ts
+index c30bcb1..8a22837 100644
+--- a/apps/web/pages/api/book/event.ts
++++ b/apps/web/pages/api/book/event.ts
+@@ -1,5 +1,6 @@
+ import process from "node:process";
+ import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
++import { storiAnytimeOn } from "@calcom/features/auth/lib/storiAnytime";
+ import { getRegularBookingService } from "@calcom/features/bookings/di/RegularBookingService.container";
+ import { BotDetectionService } from "@calcom/features/bot-detection";
+ import { EventTypeRepository } from "@calcom/features/eventtypes/repositories/eventTypeRepository";
+@@ -40,6 +41,8 @@ async function handler(req: NextApiRequest & { userId?: number; traceContext: Tr
+   });
+ 
+   const session = await getServerSession({ req });
++  // Stori Cymru: a signed-in admin with "every time" on may book outside the event type's hours.
++  const anytime = await storiAnytimeOn(req);
+   /* To mimic API behavior and comply with types */
+   req.body = {
+     ...req.body,
+@@ -54,6 +57,7 @@ async function handler(req: NextApiRequest & { userId?: number; traceContext: Tr
+       hostname: req.headers.host || "",
+       forcedSlug: req.headers["x-cal-force-slug"] as string | undefined,
+       traceContext: req.traceContext,
++      ...(anytime ? { skipAvailabilityCheck: true, skipEventLimitsCheck: true } : {}),
+     },
+   });
+ 
 diff --git a/apps/web/styles/globals.css b/apps/web/styles/globals.css
 index 3be5aef..f4b22b2 100644
 --- a/apps/web/styles/globals.css
@@ -1500,6 +1736,41 @@ index 296e645..2b6b01f 100644
    type: "credentials",
    credentials: {
      email: { label: "Email Address", type: "email", placeholder: "john.doe@example.com" },
+diff --git a/packages/features/auth/lib/storiAnytime.ts b/packages/features/auth/lib/storiAnytime.ts
+new file mode 100644
+index 0000000..3f385da
+--- /dev/null
++++ b/packages/features/auth/lib/storiAnytime.ts
+@@ -0,0 +1,29 @@
++// Stori Cymru: "every time" booking pages (James, 4 Dec 2026). A team admin signed in to Cwrdd can switch a
++// booking page to offer every time of every day, not just the event type's hours, and book one of those times.
++// The switch is a cookie (cwrdd_anytime=1) set by /api/stori/anytime; it only counts with an admin session.
++import type { IncomingMessage } from "node:http";
++
++import { getServerSession } from "@calcom/features/auth/lib/getServerSession";
++import type { NextApiRequest } from "next";
++
++export const ANYTIME_COOKIE = "cwrdd_anytime";
++
++type ReqWithCookies = IncomingMessage & { cookies: Partial<{ [key: string]: string }> };
++
++/** Is this a signed-in admin (or an admin switched into another profile)? */
++export async function isStoriTeamAdmin(req: ReqWithCookies | undefined | null) {
++  if (!req) return false;
++  try {
++    const session = await getServerSession({ req: req as unknown as NextApiRequest });
++    const user = session?.user as { role?: string; impersonatedBy?: { role?: string } } | undefined;
++    return (user?.impersonatedBy?.role ?? user?.role) === "ADMIN";
++  } catch {
++    return false;
++  }
++}
++
++/** Has a signed-in admin switched "every time" on? */
++export async function storiAnytimeOn(req: ReqWithCookies | undefined | null) {
++  if (!req || req.cookies?.[ANYTIME_COOKIE] !== "1") return false;
++  return isStoriTeamAdmin(req);
++}
 diff --git a/packages/features/bookings/Booker/utils/dates.tsx b/packages/features/bookings/Booker/utils/dates.tsx
 index 64f65c5..1ed3ffa 100644
 --- a/packages/features/bookings/Booker/utils/dates.tsx
@@ -1555,6 +1826,39 @@ index 787bfd0..56a0a37 100644
 +    </div>
    );
  };
+diff --git a/packages/features/bookings/lib/service/RegularBookingService.ts b/packages/features/bookings/lib/service/RegularBookingService.ts
+index 8f9f299..13e42ee 100644
+--- a/packages/features/bookings/lib/service/RegularBookingService.ts
++++ b/packages/features/bookings/lib/service/RegularBookingService.ts
+@@ -762,13 +762,21 @@ async function handler(
+   const userSchedule = user?.schedules.find((schedule) => schedule.id === user?.defaultScheduleId);
+   const eventTimeZone = eventType.schedule?.timeZone ?? userSchedule?.timeZone;
+ 
+-  await validateBookingTimeIsNotOutOfBounds<typeof eventType>(
+-    reqBody.start,
+-    reqBody.timeZone,
+-    eventType,
+-    eventTimeZone,
+-    tracingLogger
+-  );
++  // Stori Cymru: a team override (Book manually, "every time", the Cylch connector) may book beyond the
++  // event type's booking window and notice period, but never in the past.
++  if (skipAvailabilityCheck) {
++    if (dayjs(reqBody.start).isBefore(dayjs().subtract(5, "minute"))) {
++      throw new HttpError({ statusCode: 400, message: "That time has already passed." });
++    }
++  } else {
++    await validateBookingTimeIsNotOutOfBounds<typeof eventType>(
++      reqBody.start,
++      reqBody.timeZone,
++      eventType,
++      eventTimeZone,
++      tracingLogger
++    );
++  }
+ 
+   validateEventLength({
+     reqBodyStart: reqBody.start,
 diff --git a/packages/features/bookings/lib/timePreferences.ts b/packages/features/bookings/lib/timePreferences.ts
 index 6b04041..1eb1976 100644
 --- a/packages/features/bookings/lib/timePreferences.ts
@@ -1979,6 +2283,73 @@ index 4864df4..fbbfe8e 100644
    TWENTY_FOUR_HOUR = "HH:mm",
  }
  
+diff --git a/packages/trpc/server/routers/viewer/slots/getSchedule.handler.ts b/packages/trpc/server/routers/viewer/slots/getSchedule.handler.ts
+index 9d6cb9b..ffea21b 100644
+--- a/packages/trpc/server/routers/viewer/slots/getSchedule.handler.ts
++++ b/packages/trpc/server/routers/viewer/slots/getSchedule.handler.ts
+@@ -1,8 +1,60 @@
++import dayjs from "@calcom/dayjs";
++import { storiAnytimeOn } from "@calcom/features/auth/lib/storiAnytime";
++import type { IGetAvailableSlots } from "@calcom/features/bookings/Booker/hooks/useAvailableTimeSlots";
+ import { getAvailableSlotsService } from "@calcom/features/di/containers/AvailableSlots";
+ 
+ import type { GetScheduleOptions } from "./types";
+ 
+-export const getScheduleHandler = async ({ ctx, input }: GetScheduleOptions) => {
++// Stori Cymru: with "every time" on (a signed-in admin, see storiAnytime.ts) offer every half hour from
++// 07:00 to 20:30 UK time on every day in the range, as well as the times the event type normally offers.
++const ANYTIME_TZ = "Europe/London";
++const ANYTIME_FIRST = 7 * 60;
++const ANYTIME_LAST = 20 * 60 + 30;
++const ANYTIME_STEP = 30;
++
++type Slot = IGetAvailableSlots["slots"][string][number];
++
++function everyTime(startTime: string, endTime: string, viewerTz: string) {
++  const out: Record<string, Slot[]> = {};
++  const earliest = dayjs().add(5, "minute");
++  const end = dayjs(endTime);
++  let day = dayjs(startTime).tz(ANYTIME_TZ).startOf("day");
++  for (let guard = 0; guard < 120 && day.isBefore(end); guard++, day = day.add(1, "day")) {
++    for (let m = ANYTIME_FIRST; m <= ANYTIME_LAST; m += ANYTIME_STEP) {
++      const at = dayjs.tz(`${day.format("YYYY-MM-DD")}T${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`, ANYTIME_TZ);
++      if (at.isBefore(earliest) || at.isBefore(dayjs(startTime)) || !at.isBefore(end)) continue;
++      const key = at.tz(viewerTz).format("YYYY-MM-DD");
++      (out[key] ||= []).push({ time: at.utc().format() });
++    }
++  }
++  return out;
++}
++
++export const getScheduleHandler = async ({ ctx, input }: GetScheduleOptions): Promise<IGetAvailableSlots> => {
+   const availableSlotsService = getAvailableSlotsService();
+-  return await availableSlotsService.getAvailableSlots({ ctx, input });
++  if (!(await storiAnytimeOn(ctx?.req))) {
++    return await availableSlotsService.getAvailableSlots({ ctx, input });
++  }
++  const viewerTz = input.timeZone || ANYTIME_TZ;
++  const slots = everyTime(input.startTime, input.endTime, viewerTz);
++  try {
++    const normal = await availableSlotsService.getAvailableSlots({ ctx, input });
++    for (const [date, list] of Object.entries(normal.slots || {})) {
++      for (const slot of list) (slots[date] ||= []).push(slot);
++    }
++  } catch {
++    // The event type's own hours couldn't be worked out; every time is still offered.
++  }
++  for (const date of Object.keys(slots)) {
++    const seen = new Set<string>();
++    slots[date] = slots[date]
++      .filter((s) => {
++        const k = dayjs(s.time).utc().format();
++        if (seen.has(k)) return false;
++        seen.add(k);
++        return true;
++      })
++      .sort((a, b) => dayjs(a.time).valueOf() - dayjs(b.time).valueOf());
++  }
++  return { slots };
+ };
 diff --git a/packages/ui/components/logo/Logo.tsx b/packages/ui/components/logo/Logo.tsx
 index 356db40..d97125d 100644
 --- a/packages/ui/components/logo/Logo.tsx
