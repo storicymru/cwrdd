@@ -583,10 +583,10 @@ index 3be5aef..f4b22b2 100644
 +  --cal-text-muted: #8a857d;
 +}
 diff --git a/packages/app-store/googlecalendar/lib/CalendarService.ts b/packages/app-store/googlecalendar/lib/CalendarService.ts
-index 87839dc..2347d40 100644
+index 87839dc..be45f09 100644
 --- a/packages/app-store/googlecalendar/lib/CalendarService.ts
 +++ b/packages/app-store/googlecalendar/lib/CalendarService.ts
-@@ -174,6 +174,24 @@ class GoogleCalendarService implements Calendar {
+@@ -174,6 +174,33 @@ class GoogleCalendarService implements Calendar {
        attendees.push(...teamAttendeesWithoutCurrentUser);
      }
  
@@ -606,6 +606,15 @@ index 87839dc..2347d40 100644
 +      !attendees.some((attendee) => attendee.email === event.organizer.email)
 +    ) {
 +      attendees.push({ email: event.organizer.email, displayName: event.organizer.name, responseStatus: "accepted" });
++    }
++
++    // Stori Cymru: people to invite as OPTIONAL guests on every booking of an event type, e.g. a business partner
++    // who joins if free. STORI_OPTIONAL_INVITES is a comma-separated list of "<event type id>:<email>".
++    for (const entry of (process.env.STORI_OPTIONAL_INVITES || "").split(",")) {
++      const [typeId, email] = entry.split(":").map((part) => part.trim());
++      if (!typeId || !email || !event.eventTypeId || typeId !== String(event.eventTypeId)) continue;
++      if (attendees.some((attendee) => (attendee.email || "").toLowerCase() === email.toLowerCase())) continue;
++      attendees.push({ email, optional: true, responseStatus: "needsAction" });
 +    }
 +
      return attendees;
@@ -1299,14 +1308,15 @@ index 356db40..d97125d 100644
            />
          )}
 diff --git a/turbo.json b/turbo.json
-index 8b40d67..9e3d42e 100644
+index 8b40d67..099014a 100644
 --- a/turbo.json
 +++ b/turbo.json
-@@ -243,6 +243,7 @@
+@@ -243,6 +243,8 @@
      "OUTLOOK_LOGIN_ENABLED",
      "CAL_VIDEO_RECORDING_TOKEN_SECRET",
      "ORGANIZER_EMAIL_EXEMPT_DOMAINS",
 +    "STORI_HOST_INVITE_EVENT_TYPES",
++    "STORI_OPTIONAL_INVITES",
      "SLOTS_CACHE_TTL",
      "CSP_POLICY",
      "NEXT_PUBLIC_API_V2_URL",
