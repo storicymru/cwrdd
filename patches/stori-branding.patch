@@ -647,7 +647,7 @@ index 0929719..d0eb7a8 100644
    },
    dirName: "zoomvideo",
 diff --git a/packages/emails/src/components/BaseEmailHtml.tsx b/packages/emails/src/components/BaseEmailHtml.tsx
-index 3297dd2..1716790 100644
+index 3297dd2..8eb0b44 100644
 --- a/packages/emails/src/components/BaseEmailHtml.tsx
 +++ b/packages/emails/src/components/BaseEmailHtml.tsx
 @@ -24,12 +24,15 @@ export const BaseEmailHtml = (props: {
@@ -677,12 +677,13 @@ index 3297dd2..1716790 100644
              )}
              {props.title && (
                <EmailScheduledBodyHeaderContent
-@@ -197,7 +200,7 @@ export const BaseEmailHtml = (props: {
+@@ -197,7 +200,8 @@ export const BaseEmailHtml = (props: {
                </Row>
              </div>
            </div>
 -          {!Boolean(props.hideLogo) && <EmailBodyLogo />}
-+          {!Boolean(props.hideLogo) && <EmailBodyLogo brand={props.brand} />}
++          {/* Stori Cymru: with a header the logo is already at the top; only header-less emails keep it underneath. */}
++          {!Boolean(props.hideLogo) && !props.headerType && <EmailBodyLogo brand={props.brand} />}
            <RawHtml html="<!--[if mso | IE]></td></tr></table><![endif]-->" />
          </div>
        </body>
@@ -758,10 +759,10 @@ index 2292b62..014d423 100644
                        </a>
                      </td>
 diff --git a/packages/emails/src/components/EmailSchedulingBodyHeader.tsx b/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
-index b74c9b2..1cf1311 100644
+index b74c9b2..28497ea 100644
 --- a/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
 +++ b/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
-@@ -1,27 +1,26 @@
+@@ -1,27 +1,31 @@
  import type { CSSProperties } from "react";
  
 -import { BASE_URL } from "@calcom/lib/constants";
@@ -795,15 +796,61 @@ index b74c9b2..1cf1311 100644
  
 -const EmailSchedulingBodyHeader = (props: { headerType: BodyHeadType; headStyles?: CSSProperties }) => {
 -  const image = getHeadImage(props.headerType);
++// Stori Cymru (3 Dec 2026): the full logo sits at the top of every email, in place of the small "S" (or cross).
++// Bookings on the Iago profile carry Iago's logo. The logo that used to sit under the card is gone (EmailBodyLogo).
++const MAIL_IMAGES = "https://raw.githubusercontent.com/storicymru/cwrdd/main/brand/mail/";
 +const EmailSchedulingBodyHeader = (props: {
 +  headerType: BodyHeadType;
 +  headStyles?: CSSProperties;
 +  brand?: "iago";
 +}) => {
-+  const image = getHeadImage(props.headerType, props.brand);
++  const iago = props.brand === "iago";
++  const image = `${MAIL_IMAGES}${iago ? "iago-mail-logo.png" : "cwrdd-mail-logo.png"}`;
++  const link = iago ? "https://www.iago.cymru" : "https://stori.cymru";
  
    return (
      <>
+@@ -35,22 +39,24 @@ const EmailSchedulingBodyHeader = (props: { headerType: BodyHeadType; headStyles
+             wordBreak: "break-word",
+           }}>
+           <Row border="0" role="presentation" style={{ borderCollapse: "collapse", borderSpacing: "0px" }}>
+-            <td style={{ width: 64 }}>
+-              <img
+-                height="64"
+-                src={image}
+-                style={{
+-                  border: "0",
+-                  display: "block",
+-                  outline: "none",
+-                  textDecoration: "none",
+-                  height: "64px",
+-                  width: "100%",
+-                  fontSize: "13px",
+-                }}
+-                width="64"
+-                alt=""
+-              />
++            <td style={{ width: 176 }}>
++              <a href={link} target="_blank" rel="noreferrer">
++                <img
++                  height="66"
++                  src={image}
++                  style={{
++                    border: "0",
++                    display: "block",
++                    outline: "none",
++                    textDecoration: "none",
++                    height: "66px",
++                    width: "100%",
++                    fontSize: "13px",
++                  }}
++                  width="176"
++                  alt={iago ? "Iago" : "Stori Cymru"}
++                />
++              </a>
+             </td>
+           </Row>
+         </td>
 diff --git a/packages/emails/src/templates/BaseScheduledEmail.tsx b/packages/emails/src/templates/BaseScheduledEmail.tsx
 index 436e69d..7cd5644 100644
 --- a/packages/emails/src/templates/BaseScheduledEmail.tsx
