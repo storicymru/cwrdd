@@ -687,7 +687,7 @@ index 3297dd2..1716790 100644
          </div>
        </body>
 diff --git a/packages/emails/src/components/CallToActionIcon.tsx b/packages/emails/src/components/CallToActionIcon.tsx
-index 872149a..9c094e0 100644
+index 872149a..166a17d 100644
 --- a/packages/emails/src/components/CallToActionIcon.tsx
 +++ b/packages/emails/src/components/CallToActionIcon.tsx
 @@ -1,11 +1,8 @@
@@ -699,12 +699,12 @@ index 872149a..9c094e0 100644
    <img
 -    src={`${WEBAPP_URL}/emails/${iconName}.png`}
 -    srcSet={`${WEBAPP_URL}/emails/${iconName}.svg`}
-+    src={`https://share.stori.cymru/brand/cwrdd-mail-${iconName}.png`}
++    src={`https://raw.githubusercontent.com/storicymru/cwrdd/main/brand/mail/cwrdd-mail-${iconName}.png`}
      width="1rem"
      style={{
        height: "1rem",
 diff --git a/packages/emails/src/components/EmailBodyLogo.tsx b/packages/emails/src/components/EmailBodyLogo.tsx
-index 2292b62..f648e08 100644
+index 2292b62..014d423 100644
 --- a/packages/emails/src/components/EmailBodyLogo.tsx
 +++ b/packages/emails/src/components/EmailBodyLogo.tsx
 @@ -1,12 +1,16 @@
@@ -721,8 +721,8 @@ index 2292b62..f648e08 100644
 +const EmailBodyLogo = ({ brand }: { brand?: "iago" }) => {
 +  const iago = brand === "iago";
 +  const image = iago
-+    ? "https://share.stori.cymru/brand/iago-mail-logo.png"
-+    : "https://share.stori.cymru/brand/cwrdd-mail-logo.png";
++    ? "https://raw.githubusercontent.com/storicymru/cwrdd/main/brand/mail/iago-mail-logo.png"
++    : "https://raw.githubusercontent.com/storicymru/cwrdd/main/brand/mail/cwrdd-mail-logo.png";
 +  const link = iago ? "https://www.iago.cymru" : "https://stori.cymru";
 +  const size = iago ? { width: 160, height: 60 } : { width: 120, height: 45 };
  
@@ -758,10 +758,10 @@ index 2292b62..f648e08 100644
                        </a>
                      </td>
 diff --git a/packages/emails/src/components/EmailSchedulingBodyHeader.tsx b/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
-index b74c9b2..ec44458 100644
+index b74c9b2..1cf1311 100644
 --- a/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
 +++ b/packages/emails/src/components/EmailSchedulingBodyHeader.tsx
-@@ -1,27 +1,25 @@
+@@ -1,27 +1,26 @@
  import type { CSSProperties } from "react";
  
 -import { BASE_URL } from "@calcom/lib/constants";
@@ -783,14 +783,15 @@ index b74c9b2..ec44458 100644
 -      return `${BASE_URL}/emails/teamCircle@2x.png`;
 -  }
 -};
-+// Stori Cymru: our "S" at the top of every email (a cross for cancellations), loaded from share.stori.cymru because
-+// Cwrdd itself is only reachable in the office, so mail apps couldn't fetch images from it.
++// Stori Cymru: our "S" at the top of every email (a cross for cancellations). Email images are loaded from the
++// public build repo on GitHub (brand/mail), because Gmail fetches images through its own servers abroad and the
++// office router turns those away, so images kept on the NAS showed as blanks.
 +export const getHeadImage = (headerType: BodyHeadType, brand?: "iago"): string =>
 +  headerType === "xCircle"
-+    ? "https://share.stori.cymru/brand/cwrdd-mail-cancel.png"
++    ? "https://raw.githubusercontent.com/storicymru/cwrdd/main/brand/mail/cwrdd-mail-cancel.png"
 +    : brand === "iago"
-+      ? "https://share.stori.cymru/brand/iago-mail-icon.png"
-+      : "https://share.stori.cymru/brand/cwrdd-mail-icon.png";
++      ? "https://raw.githubusercontent.com/storicymru/cwrdd/main/brand/mail/iago-mail-icon.png"
++      : "https://raw.githubusercontent.com/storicymru/cwrdd/main/brand/mail/cwrdd-mail-icon.png";
  
 -const EmailSchedulingBodyHeader = (props: { headerType: BodyHeadType; headStyles?: CSSProperties }) => {
 -  const image = getHeadImage(props.headerType);
