@@ -2351,7 +2351,7 @@ index 9d6cb9b..ffea21b 100644
 +  return { slots };
  };
 diff --git a/packages/ui/components/logo/Logo.tsx b/packages/ui/components/logo/Logo.tsx
-index 356db40..d97125d 100644
+index 356db40..2a6a12d 100644
 --- a/packages/ui/components/logo/Logo.tsx
 +++ b/packages/ui/components/logo/Logo.tsx
 @@ -17,12 +17,12 @@ export function Logo({
@@ -2359,12 +2359,13 @@ index 356db40..d97125d 100644
        <strong>
          {icon ? (
 -          <img className="mx-auto w-9 dark:invert" alt="Cal.diy" title="Cal.diy" src={`${src}?type=icon`} />
-+          <img className="mx-auto w-9 dark:invert" alt="Cwrdd" title="Cwrdd" src={`${src}?type=icon`} />
++          <img className="mx-auto w-9" alt="Cwrdd" title="Cwrdd" src={`${src}?type=icon`} />
          ) : (
            <img
-             className={classNames(small ? "h-4 w-auto" : "h-5 w-auto", "dark:invert")}
+-            className={classNames(small ? "h-4 w-auto" : "h-5 w-auto", "dark:invert")}
 -            alt="Cal.diy"
 -            title="Cal.diy"
++            className={classNames(small ? "h-4 w-auto" : "h-5 w-auto", "dark:brightness-0 dark:invert")}
 +            alt="Cwrdd"
 +            title="Cwrdd"
              src={src}
