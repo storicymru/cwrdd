@@ -422,7 +422,7 @@ index 0000000..abe3ab5
 +}
 diff --git a/apps/web/app/api/stori/v1/[action]/route.ts b/apps/web/app/api/stori/v1/[action]/route.ts
 new file mode 100644
-index 0000000..8ef2490
+index 0000000..43a69dd
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/[action]/route.ts
 @@ -0,0 +1,257 @@
@@ -633,7 +633,7 @@ index 0000000..8ef2490
 +  const responses: Record<string, unknown> = {
 +    name,
 +    email,
-+    guests: [...new Set(guestList.filter((g) => g !== email.toLowerCase()))],
++    guests: guestList.filter((g, i) => g !== email.toLowerCase() && guestList.indexOf(g) === i),
 +    notes: b.notes || "",
 +    ...(wanted ? { location: { value: wanted.type, optionValue: b.location?.value || "" } } : {}),
 +    ...(b.language ? { language: b.language } : {}),
