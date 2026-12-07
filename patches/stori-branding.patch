@@ -226,10 +226,10 @@ index 0000000..f4f7ef5
 +}
 diff --git a/apps/web/app/api/stori/book-manually/route.ts b/apps/web/app/api/stori/book-manually/route.ts
 new file mode 100644
-index 0000000..2ada1d4
+index 0000000..bbb6191
 --- /dev/null
 +++ b/apps/web/app/api/stori/book-manually/route.ts
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,93 @@
 +// Stori Cymru: "Book manually" (James, 4 Dec 2026). An admin books any of the profiles' event types for a
 +// client on any day and time, outside the hours the event type normally offers. The page posts to
 +// /api/stori/v1/book with "override": true. Opened at cwrdd.stori.cymru/book-manually.
@@ -294,6 +294,8 @@ index 0000000..2ada1d4
 +<div class="row"><div><label for="name">Client name</label><input id="name" required></div>
 +<div><label for="email">Client email</label><input id="email" type="email" required></div></div>
 +<label for="phone">Contact number (if the event type asks for one)</label><input id="phone" type="tel" placeholder="+44…">
++<label for="guests">Extra guests (optional)</label><input id="guests" placeholder="Email addresses, separated by commas">
++<label for="title">Title (optional)</label><input id="title" maxlength="200" placeholder="Leave blank for the event type's usual title, e.g. Coffee catch-up | Stori Cymru">
 +<label for="where">Where</label><select id="where"></select>
 +<input id="whereValue" placeholder="Address, phone number or place" style="margin-top:8px;display:none">
 +<label for="notes">Notes</label><textarea id="notes" rows="3"></textarea>
@@ -313,7 +315,7 @@ index 0000000..2ada1d4
 +go.disabled=true;out.className='';out.textContent='';
 +const body={eventTypeId:Number(et.value),start:document.getElementById('date').value+'T'+document.getElementById('time').value,duration:Number(len.value),
 +name:document.getElementById('name').value,email:document.getElementById('email').value,phone:document.getElementById('phone').value||undefined,
-+notes:document.getElementById('notes').value,location:where.value?{type:where.value,value:wv.value}:undefined,override:true,sendEmails:document.getElementById('send').checked};
++notes:document.getElementById('notes').value,guests:document.getElementById('guests').value||undefined,title:document.getElementById('title').value||undefined,location:where.value?{type:where.value,value:wv.value}:undefined,override:true,sendEmails:document.getElementById('send').checked};
 +try{const r=await fetch('/api/stori/v1/book',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));
 +if(r.ok&&j.ok){out.className='ok';out.innerHTML='Booked: '+j.title.replace(/</g,'&lt;')+', '+j.start+'–'+j.end+'. <a href="'+j.manageUrl+'">Open the booking</a>';}
 +else{out.className='bad';out.textContent=(j.error||j.message||'That did not work')+'.';}}catch(err){out.className='bad';out.textContent='That did not work: '+err;}
@@ -420,10 +422,10 @@ index 0000000..abe3ab5
 +}
 diff --git a/apps/web/app/api/stori/v1/[action]/route.ts b/apps/web/app/api/stori/v1/[action]/route.ts
 new file mode 100644
-index 0000000..e7598d8
+index 0000000..8ef2490
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/[action]/route.ts
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,257 @@
 +// Stori Cymru: Cwrdd's private connection (see ../_lib.ts). One address per job:
 +//   GET  /api/stori/v1/event-types                      the booking pages and what each needs
 +//   GET  /api/stori/v1/slots?eventTypeId=&from=&to=     free start times (UK time), duration optional
@@ -540,6 +542,10 @@ index 0000000..e7598d8
 +  language?: "English" | "Cymraeg";
 +  override?: boolean;
 +  sendEmails?: boolean;
++  /** A title of its own for this booking, instead of the event type's. */
++  title?: string;
++  /** Extra guests: email addresses, as a list or separated by commas. */
++  guests?: string[] | string;
 +};
 +
 +export async function POST(req: NextRequest, { params }: Params) {
@@ -615,10 +621,19 @@ index 0000000..e7598d8
 +    return fail(`Location "${wanted.label}" needs a value (an address, phone number or place)`);
 +  }
 +
++  const guestList = (Array.isArray(b.guests) ? b.guests : String(b.guests || "").split(/[,;\s]+/))
++    .map((g) => String(g).trim().toLowerCase())
++    .filter(Boolean);
++  const badGuest = guestList.find((g) => !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(g));
++  if (badGuest) return fail(`"${badGuest}" isn't an email address`);
++  if (guestList.length > 10) return fail("At most 10 extra guests");
++  const title = String(b.title || "").trim();
++  if (title.length > 200) return fail("The title can be at most 200 characters");
++
 +  const responses: Record<string, unknown> = {
 +    name,
 +    email,
-+    guests: [],
++    guests: [...new Set(guestList.filter((g) => g !== email.toLowerCase()))],
 +    notes: b.notes || "",
 +    ...(wanted ? { location: { value: wanted.type, optionValue: b.location?.value || "" } } : {}),
 +    ...(b.language ? { language: b.language } : {}),
@@ -652,6 +667,7 @@ index 0000000..e7598d8
 +      skipAvailabilityCheck: !!b.override,
 +      skipEventLimitsCheck: !!b.override,
 +      noEmail: b.sendEmails === false,
++      ...(title ? { storiTitle: title } : {}),
 +    },
 +  });
 +  const uid = String(booking.uid || "");
@@ -1826,11 +1842,32 @@ index 787bfd0..56a0a37 100644
 +    </div>
    );
  };
+diff --git a/packages/features/bookings/lib/dto/types.d.ts b/packages/features/bookings/lib/dto/types.d.ts
+index 05b8e29..e30eb63 100644
+--- a/packages/features/bookings/lib/dto/types.d.ts
++++ b/packages/features/bookings/lib/dto/types.d.ts
+@@ -38,6 +38,8 @@ export type CreateBookingMeta = {
+   forcedSlug?: string;
+   noEmail?: boolean;
+   traceContext?: TraceContext;
++  // Stori Cymru: a title of its own for one booking made by the team ("Coffee catch-up | Stori Cymru").
++  storiTitle?: string;
+ } & PlatformParams;
+ 
+ export type BookingHandlerInput = {
 diff --git a/packages/features/bookings/lib/service/RegularBookingService.ts b/packages/features/bookings/lib/service/RegularBookingService.ts
-index 8f9f299..13e42ee 100644
+index 8f9f299..267cd92 100644
 --- a/packages/features/bookings/lib/service/RegularBookingService.ts
 +++ b/packages/features/bookings/lib/service/RegularBookingService.ts
-@@ -762,13 +762,21 @@ async function handler(
+@@ -505,6 +505,7 @@ async function handler(
+     skipAvailabilityCheck = false,
+     skipEventLimitsCheck = false,
+     skipCalendarSyncTaskCreation = false,
++    storiTitle,
+     traceContext: passedTraceContext,
+   } = input;
+   let bookingEmailsAndSmsTaskerAction: BookingActionType = BookingActionMap.requested;
+@@ -762,13 +763,21 @@ async function handler(
    const userSchedule = user?.schedules.find((schedule) => schedule.id === user?.defaultScheduleId);
    const eventTimeZone = eventType.schedule?.timeZone ?? userSchedule?.timeZone;
  
@@ -1859,6 +1896,16 @@ index 8f9f299..13e42ee 100644
  
    validateEventLength({
      reqBodyStart: reqBody.start,
+@@ -1357,7 +1366,8 @@ async function handler(
+ 
+   const teamInfo = eventType.team;
+ 
+-  const eventName = getEventName(eventNameObject);
++  // Stori Cymru: a booking the team makes may carry its own title instead of the event type's.
++  const eventName = storiTitle?.trim() ? storiTitle.trim().slice(0, 200) : getEventName(eventNameObject);
+ 
+   let evt: BuiltCalendarEvent = new CalendarEventBuilder({
+     bookerUrl,
 diff --git a/packages/features/bookings/lib/timePreferences.ts b/packages/features/bookings/lib/timePreferences.ts
 index 6b04041..1eb1976 100644
 --- a/packages/features/bookings/lib/timePreferences.ts
