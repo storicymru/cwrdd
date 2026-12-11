@@ -685,10 +685,10 @@ index 0000000..43a69dd
 +}
 diff --git a/apps/web/app/api/stori/v1/_lib.ts b/apps/web/app/api/stori/v1/_lib.ts
 new file mode 100644
-index 0000000..9b9c447
+index 0000000..1bdddf8
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/_lib.ts
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,106 @@
 +// Stori Cymru: the private connection Cylch (and its Claude connector) uses to work with Cwrdd.
 +// Every call carries "Authorization: Bearer <key>"; only the key's SHA-256 is kept, in STORI_API_KEY_SHA256.
 +// An admin signed in to Cwrdd may also use it from the browser (the "Book manually" page).
@@ -756,6 +756,8 @@ index 0000000..9b9c447
 +      title: true,
 +      length: true,
 +      hidden: true,
++      beforeEventBuffer: true,
++      afterEventBuffer: true,
 +      metadata: true,
 +      locations: true,
 +      bookingFields: true,
@@ -776,6 +778,9 @@ index 0000000..9b9c447
 +      title: e.title,
 +      lengths: meta.multipleDuration?.length ? meta.multipleDuration : [e.length],
 +      defaultLength: e.length,
++      // Minutes kept free around each meeting, so Cylch's diary can flag a time that sits inside them (James, 11 Dec 2026).
++      bufferBefore: e.beforeEventBuffer,
++      bufferAfter: e.afterEventBuffer,
 +      hidden: e.hidden,
 +      needsApproval: e.requiresConfirmation,
 +      bookingUrl: `https://cwrdd.stori.cymru/${e.owner?.username}/${e.slug}`,
