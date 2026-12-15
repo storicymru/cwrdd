@@ -422,10 +422,10 @@ index 0000000..abe3ab5
 +}
 diff --git a/apps/web/app/api/stori/v1/[action]/route.ts b/apps/web/app/api/stori/v1/[action]/route.ts
 new file mode 100644
-index 0000000..43a69dd
+index 0000000..61a6345
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/[action]/route.ts
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,334 @@
 +// Stori Cymru: Cwrdd's private connection (see ../_lib.ts). One address per job:
 +//   GET  /api/stori/v1/event-types                      the booking pages and what each needs
 +//   GET  /api/stori/v1/slots?eventTypeId=&from=&to=     free start times (UK time), duration optional
@@ -433,6 +433,7 @@ index 0000000..43a69dd
 +//   POST /api/stori/v1/book                             make a booking; "override": true books outside the
 +//                                                       event type's hours (James, 4 Dec 2026)
 +//   POST /api/stori/v1/cancel                           cancel a booking by its uid
++//   POST /api/stori/v1/reschedule                       move a booking to a new time, keeping its details
 +import { getRegularBookingService } from "@calcom/features/bookings/di/RegularBookingService.container";
 +import type { CreateRegularBookingData } from "@calcom/features/bookings/lib/dto/types";
 +import handleCancelBooking from "@calcom/features/bookings/lib/handleCancelBooking";
@@ -593,7 +594,83 @@ index 0000000..43a69dd
 +    return json({ ok: true, cancelled: uid });
 +  }
 +
++  if (action === "reschedule") {
++    try {
++      return await reschedule(body);
++    } catch (err) {
++      const message = err instanceof Error ? err.message : String(err);
++      const friendly =
++        /no_available_users_found|not available|already has booking|booking_time_out_of_bounds/i.test(message)
++          ? `That time isn't free (${message}). Use "override": true to move it there anyway.`
++          : message;
++      return fail(friendly, 409);
++    }
++  }
++
 +  return fail("Unknown address", 404);
++}
++
++// Move a booking to a new time (James, 15 Dec 2026) instead of cancelling it and booking again. It is Cal.diy's own
++// reschedule – what the "Reschedule booking" link does – done as the organiser: the guest's answers, guests, place
++// and title are kept, the calendar event moves, and everyone gets a "rescheduled" email. Body: { uid, start
++// (YYYY-MM-DDTHH:mm, UK time), duration? (minutes; else the same length as before), reason?, override?, sendEmails? }.
++async function reschedule(b: Record<string, unknown>) {
++  const uid = String(b.uid || "");
++  const start = parseWhen(b.start);
++  if (!uid || !start) return fail("Give the booking's uid and the new start (YYYY-MM-DDTHH:mm, UK time)");
++  const old = await prisma.booking.findUnique({
++    where: { uid },
++    select: { uid: true, status: true, eventTypeId: true, startTime: true, endTime: true, responses: true, title: true, userId: true, user: { select: { email: true } } },
++  });
++  if (!old) return fail("No booking with that uid", 404);
++  if (old.status === "CANCELLED" || old.status === "REJECTED") return fail("That booking has been cancelled, so it can't be moved");
++  if (!old.eventTypeId) return fail("That booking has no booking type, so it can't be moved here");
++  const types = await eventTypeList();
++  const et = types.find((t) => t.id === old.eventTypeId);
++  if (!et) return fail("That booking's type isn't one Cwrdd offers any more", 404);
++  const before = Math.round((old.endTime.getTime() - old.startTime.getTime()) / 60000);
++  const duration = Number(b.duration) || before;
++  if (!b.override && !et.lengths.includes(duration)) return fail(`${et.title} can be ${et.lengths.join(", ")} minutes long`);
++  if (start.isBefore(dayjs())) return fail("That time has already gone");
++  const reason = String(b.reason || "").trim().slice(0, 500);
++  const responses = { ...((old.responses as Record<string, unknown>) || {}), ...(reason ? { rescheduleReason: reason } : {}) };
++  const bookingData = {
++    responses,
++    user: et.profile,
++    start: start.format(),
++    end: start.add(duration, "minute").format(),
++    eventTypeId: et.id,
++    eventTypeSlug: et.slug,
++    timeZone: TZ,
++    language: "en",
++    metadata: {},
++    hasHashedBookingLink: false,
++    rescheduleUid: uid,
++    rescheduledBy: old.user?.email || undefined,
++    creationSource: CreationSource.WEBAPP,
++  } as unknown as CreateRegularBookingData;
++  const booking = await getRegularBookingService().createBooking({
++    bookingData,
++    bookingMeta: {
++      userId: old.userId ?? -1, // as the organiser: no reschedule-notice limit
++      hostname: "cwrdd.stori.cymru",
++      skipAvailabilityCheck: !!b.override,
++      skipEventLimitsCheck: !!b.override,
++      noEmail: b.sendEmails === false,
++      ...(old.title ? { storiTitle: old.title } : {}),
++    },
++  });
++  const newUid = String(booking.uid || "");
++  return json({
++    ok: true,
++    uid: newUid,
++    from: uid,
++    start: ukTime(start.toDate()),
++    end: start.add(duration, "minute").tz(TZ).format("HH:mm"),
++    minutes: duration,
++    emailsSent: b.sendEmails !== false,
++    manageUrl: `https://cwrdd.stori.cymru/booking/${newUid}`,
++  });
 +}
 +
 +async function book(b: BookBody, actingUserId?: number) {
