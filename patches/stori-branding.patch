@@ -1452,6 +1452,49 @@ index b8f0d12..0c5a2f9 100644
      }
    },
    "dirName": "office365video",
+diff --git a/packages/app-store/office365video/lib/VideoApiAdapter.ts b/packages/app-store/office365video/lib/VideoApiAdapter.ts
+index 04bc6ad..a93c27f 100644
+--- a/packages/app-store/office365video/lib/VideoApiAdapter.ts
++++ b/packages/app-store/office365video/lib/VideoApiAdapter.ts
+@@ -228,6 +228,38 @@ const TeamsVideoApiAdapter = (credential: CredentialForCalendarServiceWithTenant
+       return Promise.resolve([]);
+     },
+     updateMeeting: async (bookingRef: PartialReference, event: CalendarEvent) => {
++      // Stori Cymru (James, 17 Dec 2026): a moved meeting keeps its Teams link. Cal.diy used to make a brand-new
++      // Teams meeting on every reschedule, so the calendar invite and the emails ended up with different links.
++      // Update the existing meeting's time and title instead; only if Teams refuses (it was deleted, say) make a new one.
++      const existingId = bookingRef?.meetingId || bookingRef?.uid;
++      if (existingId) {
++        try {
++          const patched = await auth.requestRaw({
++            url: `${await getUserEndpoint()}/onlineMeetings/${encodeURIComponent(String(existingId))}`,
++            options: {
++              method: "PATCH",
++              body: JSON.stringify(translateEvent(event)),
++            },
++          });
++          if (patched.ok) {
++            const kept = JSON.parse(await patched.text());
++            const url = kept.joinWebUrl || kept.joinUrl || bookingRef?.meetingUrl;
++            if (url) {
++              log.debug("Teams meeting moved, link kept", { meetingId: kept.id || existingId });
++              return Promise.resolve({
++                type: "office365_video",
++                id: kept.id || String(existingId),
++                password: "",
++                url,
++              });
++            }
++          } else {
++            log.warn(`Teams wouldn't update meeting for booking ${event.uid} (${patched.status}); making a new one`);
++          }
++        } catch (error) {
++          log.warn(`Teams wouldn't update meeting for booking ${event.uid}; making a new one`, error);
++        }
++      }
+       try {
+         const response = await auth.requestRaw({
+           url: `${await getUserEndpoint()}/onlineMeetings`,
 diff --git a/packages/app-store/zoomvideo/_metadata.ts b/packages/app-store/zoomvideo/_metadata.ts
 index 0929719..d0eb7a8 100644
 --- a/packages/app-store/zoomvideo/_metadata.ts
