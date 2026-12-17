@@ -1160,6 +1160,45 @@ index 8d51789..8545bc0 100644
    if (hourStr && minStr) return `${hourStr} ${minStr}`;
    return hourStr || minStr;
  };
+diff --git a/apps/web/modules/bookings/components/event-meta/Members.tsx b/apps/web/modules/bookings/components/event-meta/Members.tsx
+index 909e582..ee9394f 100644
+--- a/apps/web/modules/bookings/components/event-meta/Members.tsx
++++ b/apps/web/modules/bookings/components/event-meta/Members.tsx
+@@ -5,7 +5,7 @@ import type { BookerEvent } from "@calcom/features/bookings/types";
+ import { WEBAPP_URL } from "@calcom/lib/constants";
+ import { getUserAvatarUrl } from "@calcom/lib/getAvatarUrl";
+ import { SchedulingType } from "@calcom/prisma/enums";
+-import { AvatarGroup } from "@calcom/ui/components/avatar";
++import { Avatar, AvatarGroup } from "@calcom/ui/components/avatar";
+ 
+ export interface EventMembersProps {
+   /**
+@@ -69,6 +69,25 @@ export const EventMembers = ({
+           },
+         ];
+ 
++  // Stori Cymru (James, 17 Dec 2026): with one host and no team logo, a bigger photo with the name beside it, so the
++  // guest can see who they're meeting.
++  if (!orgOrTeamAvatarItem.length && shownUsers.length === 1 && !showOnlyProfileName) {
++    const host = shownUsers[0];
++    return (
++      <div className="flex items-center gap-3">
++        <Avatar
++          size="lg"
++          className="border-muted"
++          alt={host.name || ""}
++          title={host.name || ""}
++          imageSrc={getUserAvatarUrl(host)}
++          href={isPlatform || isPrivateLink || entity.hideProfileLink ? null : `${WEBAPP_URL}/${host.profile?.username}?redirect=false`}
++        />
++        <p className="text-emphasis text-lg font-semibold leading-tight">{host.name}</p>
++      </div>
++    );
++  }
++
+   return (
+     <>
+       <AvatarGroup
 diff --git a/apps/web/modules/event-types/components/EventTypeDescription.tsx b/apps/web/modules/event-types/components/EventTypeDescription.tsx
 index 29dfa02..97a443d 100644
 --- a/apps/web/modules/event-types/components/EventTypeDescription.tsx
