@@ -536,7 +536,7 @@ index 0000000..87e3c38
 +}
 diff --git a/apps/web/app/api/stori/poll/[id]/route.ts b/apps/web/app/api/stori/poll/[id]/route.ts
 new file mode 100644
-index 0000000..878a3cc
+index 0000000..0925a77
 --- /dev/null
 +++ b/apps/web/app/api/stori/poll/[id]/route.ts
 @@ -0,0 +1,235 @@
@@ -738,7 +738,7 @@ index 0000000..878a3cc
 +    poll.votes.find((v) => v.answers[start] === "yes") ||
 +    poll.votes.find((v) => v.phone) ||
 +    who[0];
-+  const mainPhone = "phone" in main ? main.phone : undefined;
++  const mainPhone = poll.votes.find((v) => v.email === main.email)?.phone;
 +  const guests = who.map((p) => p.email).filter((e) => e !== main.email);
 +  // Free the held times first, so the booking isn't blocked by its own hold. Only one click can do this.
 +  const claimed = await updatePoll(id, { status: "booking" }, "open");
