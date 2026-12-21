@@ -885,10 +885,10 @@ index 0000000..abe3ab5
 +}
 diff --git a/apps/web/app/api/stori/v1/[action]/route.ts b/apps/web/app/api/stori/v1/[action]/route.ts
 new file mode 100644
-index 0000000..bbf6868
+index 0000000..f690e00
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/[action]/route.ts
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,230 @@
 +// Stori Cymru: Cwrdd's private connection (see ../_lib.ts). One address per job:
 +//   GET  /api/stori/v1/event-types                      the booking pages and what each needs
 +//   GET  /api/stori/v1/slots?eventTypeId=&from=&to=     free start times (UK time), duration optional
@@ -994,15 +994,6 @@ index 0000000..bbf6868
 +  return fail("Unknown address", 404);
 +}
 +
-+  answers?: Record<string, unknown>;
-+  language?: "English" | "Cymraeg";
-+  override?: boolean;
-+  sendEmails?: boolean;
-+  /** A title of its own for this booking, instead of the event type's. */
-+  title?: string;
-+  /** Extra guests: email addresses, as a list or separated by commas. */
-+  guests?: string[] | string;
-+};
 +
 +export async function POST(req: NextRequest, { params }: Params) {
 +  const caller = await whoIsCalling(req);
@@ -1130,10 +1121,10 @@ index 0000000..bbf6868
 +
 diff --git a/apps/web/app/api/stori/v1/_book.ts b/apps/web/app/api/stori/v1/_book.ts
 new file mode 100644
-index 0000000..ab2df18
+index 0000000..3bceb98
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/_book.ts
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,116 @@
 +// Stori Cymru: making a booking, shared by the private connection (/api/stori/v1/book) and meeting polls.
 +import { getRegularBookingService } from "@calcom/features/bookings/di/RegularBookingService.container";
 +import type { CreateRegularBookingData } from "@calcom/features/bookings/lib/dto/types";
@@ -1153,7 +1144,15 @@ index 0000000..ab2df18
 +  phone?: string;
 +  notes?: string;
 +  location?: { type?: string; value?: string };
-+
++  answers?: Record<string, unknown>;
++  language?: "English" | "Cymraeg";
++  override?: boolean;
++  sendEmails?: boolean;
++  /** A title of its own for this booking, instead of the event type's. */
++  title?: string;
++  /** Extra guests: email addresses, as a list or separated by commas. */
++  guests?: string[] | string;
++};
 +
 +export async function book(b: BookBody, actingUserId?: number) {
 +  const eventTypeId = Number(b.eventTypeId);
