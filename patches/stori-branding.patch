@@ -367,7 +367,7 @@ index 0000000..ce505e8
 +}
 diff --git a/apps/web/app/api/stori/poll-vote/[id]/route.ts b/apps/web/app/api/stori/poll-vote/[id]/route.ts
 new file mode 100644
-index 0000000..87e3c38
+index 0000000..b21846b
 --- /dev/null
 +++ b/apps/web/app/api/stori/poll-vote/[id]/route.ts
 @@ -0,0 +1,163 @@
@@ -379,7 +379,7 @@ index 0000000..87e3c38
 +import type { NextRequest } from "next/server";
 +import { createTransport } from "nodemailer";
 +
-+import { eventTypeList, fail, json } from "../../v1/_lib";
++import { eventTypeList, fail, json, toInternationalPhone } from "../../v1/_lib";
 +import type { Poll, PollAnswer, PollVote } from "../../v1/_polls";
 +import {
 +  bestOption,
@@ -476,7 +476,7 @@ index 0000000..87e3c38
 +  if (!name) return fail("Please give your name");
 +  if (!isEmail(email)) return fail("Please give a valid email address");
 +  const et = (await eventTypeList()).find((t) => t.id === poll.eventTypeId);
-+  const phone = String(b.phone || "").replace(/[^\d+()\s-]/g, "").trim().slice(0, 40);
++  const phone = toInternationalPhone(String(b.phone || "").replace(/[^\d+()\s-]/g, "").slice(0, 40));
 +  if (et?.questions.some((q) => q.type === "phone" && q.required) && phone.replace(/\D/g, "").length < 7) {
 +    return fail("Please give a contact number");
 +  }
@@ -1289,7 +1289,7 @@ index 0000000..f690e00
 +
 diff --git a/apps/web/app/api/stori/v1/_book.ts b/apps/web/app/api/stori/v1/_book.ts
 new file mode 100644
-index 0000000..b649c8f
+index 0000000..fbfbc6b
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/_book.ts
 @@ -0,0 +1,123 @@
@@ -1299,7 +1299,7 @@ index 0000000..b649c8f
 +import prisma from "@calcom/prisma";
 +import { CreationSource } from "@calcom/prisma/enums";
 +
-+import { TZ, eventTypeList, fail, json, parseWhen, ukTime } from "./_lib";
++import { TZ, eventTypeList, fail, json, parseWhen, toInternationalPhone, ukTime } from "./_lib";
 +
 +export type BookBody = {
 +  /** A meeting poll books for several people at once: questions they weren't asked are left empty. */
@@ -1366,7 +1366,7 @@ index 0000000..b649c8f
 +    ...(b.answers || {}),
 +  };
 +  const phoneQuestion = et.questions.find((q) => q.type === "phone");
-+  if (phoneQuestion && b.phone) responses[phoneQuestion.name] = b.phone;
++  if (phoneQuestion && b.phone) responses[phoneQuestion.name] = toInternationalPhone(b.phone);
 +  // A meeting poll asks only for name, email and (when needed) a contact number; other required questions get the
 +  // poll's title, so the booking isn't refused for a question nobody was asked.
 +  if (b.skipRequired) {
@@ -1418,10 +1418,10 @@ index 0000000..b649c8f
 +}
 diff --git a/apps/web/app/api/stori/v1/_lib.ts b/apps/web/app/api/stori/v1/_lib.ts
 new file mode 100644
-index 0000000..1bdddf8
+index 0000000..348233f
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/_lib.ts
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,121 @@
 +// Stori Cymru: the private connection Cylch (and its Claude connector) uses to work with Cwrdd.
 +// Every call carries "Authorization: Bearer <key>"; only the key's SHA-256 is kept, in STORI_API_KEY_SHA256.
 +// An admin signed in to Cwrdd may also use it from the browser (the "Book manually" page).
@@ -1434,6 +1434,21 @@ index 0000000..1bdddf8
 +import { NextResponse } from "next/server";
 +
 +export const TZ = "Europe/London";
++
++/**
++ * A phone number as Cal.diy wants it (+44…). People write UK numbers the usual way (07…, 01554 …, 0044 …), and Cal.diy
++ * refuses those, so they're turned into international form; anything else is passed on with only spaces removed.
++ */
++export function toInternationalPhone(value: unknown) {
++  const raw = String(value || "").trim();
++  if (!raw) return "";
++  const compact = raw.replace(/[\s().-]/g, "");
++  if (/^\+\d{7,15}$/.test(compact)) return compact;
++  if (/^00\d{7,15}$/.test(compact)) return `+${compact.slice(2)}`;
++  if (/^0\d{9,10}$/.test(compact)) return `+44${compact.slice(1)}`;
++  if (/^44\d{9,10}$/.test(compact)) return `+${compact}`;
++  return compact;
++}
 +
 +export type Caller = { via: "key" } | { via: "session"; userId: number };
 +
