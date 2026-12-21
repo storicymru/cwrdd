@@ -536,10 +536,10 @@ index 0000000..b21846b
 +}
 diff --git a/apps/web/app/api/stori/poll/[id]/route.ts b/apps/web/app/api/stori/poll/[id]/route.ts
 new file mode 100644
-index 0000000..0925a77
+index 0000000..b800aff
 --- /dev/null
 +++ b/apps/web/app/api/stori/poll/[id]/route.ts
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,246 @@
 +// Stori Cymru: one meeting poll's results (admins only) – who can do which time, the link to send, and Book.
 +// See ../../v1/_polls.ts.
 +import dayjs from "@calcom/dayjs";
@@ -605,21 +605,30 @@ index 0000000..0925a77
 +
 +  const head = `<th>Time</th>${poll.votes.map((v) => `<th title="${esc(v.email)}">${esc(v.name.split(/\s+/)[0] || v.email)}</th>`).join("")}<th>Can do</th>${open ? "<th></th>" : ""}`;
 +  const mostYes = Math.max(0, ...poll.options.map((o) => poll.votes.filter((v) => v.answers[o] === "yes").length));
++  const cols = poll.votes.length + 2 + (open ? 1 : 0);
++  // Grouped by day (James, 21 Dec 2026): a day heading, then just the times. Once anyone has answered, times nobody
++  // can make (no yes, no if need be) are folded away under one line, so a poll with many times stays easy to read.
++  let hiddenCount = 0;
++  const row = (o: string, idle: boolean) => {
++    const yes = poll.votes.filter((v) => v.answers[o] === "yes").length;
++    const maybe = poll.votes.filter((v) => v.answers[o] === "maybe").length;
++    const top = poll.votes.length > 0 && yes === mostYes && mostYes > 0;
++    return `<tr${idle ? ' class="idle" hidden' : ""}><td><b>${esc(timeLabel(o, poll.duration))}</b></td>${poll.votes
++      .map((v) => `<td>${v.answers[o] ? MARK[v.answers[o]] : "–"}</td>`)
++      .join("")}<td>${top ? "<b>" : ""}${yes}${maybe ? ` <span class="m">(+${maybe})</span>` : ""}${top ? "</b>" : ""}</td>${
++      open ? `<td><button class="${top ? "" : "ghost"}" data-book="${esc(o)}">Book</button></td>` : ""
++    }</tr>`;
++  };
 +  const body = byDay(poll.options)
-+    .map(([, opts]) =>
-+      opts
-+        .map((o) => {
-+          const yes = poll.votes.filter((v) => v.answers[o] === "yes").length;
-+          const maybe = poll.votes.filter((v) => v.answers[o] === "maybe").length;
-+          const top = poll.votes.length > 0 && yes === mostYes && mostYes > 0;
-+          return `<tr><td>${esc(dayLabel(o))}<br><b>${esc(timeLabel(o, poll.duration))}</b></td>${poll.votes
-+            .map((v) => `<td>${v.answers[o] ? MARK[v.answers[o]] : "–"}</td>`)
-+            .join("")}<td>${top ? "<b>" : ""}${yes}${maybe ? ` <span class="m">(+${maybe})</span>` : ""}${top ? "</b>" : ""}</td>${
-+            open ? `<td><button class="${top ? "" : "ghost"}" data-book="${esc(o)}">Book</button></td>` : ""
-+          }</tr>`;
-+        })
-+        .join("")
-+    )
++    .map(([, opts]) => {
++      const idle = (o: string) =>
++        poll.votes.length > 0 && !poll.votes.some((v) => v.answers[o] === "yes" || v.answers[o] === "maybe");
++      const shown = opts.filter((o) => !idle(o));
++      hiddenCount += opts.length - shown.length;
++      return `<tr class="dayrow${shown.length ? "" : " idle"}"${shown.length ? "" : " hidden"}><th colspan="${cols}" style="text-align:left;padding-top:16px">${esc(dayLabel(opts[0]))}</th></tr>${opts
++        .map((o) => row(o, idle(o)))
++        .join("")}`;
++    })
 +    .join("");
 +
 +  const status =
@@ -668,6 +677,7 @@ index 0000000..0925a77
 +    : ""
 +}
 +<div class="scroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>
++${hiddenCount ? `<p class="muted"><button class="ghost" id="more" type="button" style="min-height:36px">${hiddenCount} other time${hiddenCount === 1 ? "" : "s"} nobody can make – show</button></p>` : ""}
 +<p class="muted">✓ yes &nbsp; <span class="m">~</span> if need be &nbsp; ✗ no</p>
 +${
 +  open
@@ -684,6 +694,7 @@ index 0000000..0925a77
 +document.querySelectorAll("[data-book]").forEach(b=>b.addEventListener("click",()=>go({action:"book",start:b.dataset.book},"Book this time and send everyone the invite?")));
 +const c=document.getElementById("close");if(c)c.addEventListener("click",()=>go({action:"close"},"Close the poll? Its times will be free again and nothing is booked."));
 +const d=document.getElementById("del");if(d)d.addEventListener("click",()=>go({action:"delete"},"Delete this poll? Any booking it made stays."));
++const more=document.getElementById("more");if(more)more.addEventListener("click",()=>{const hide=more.dataset.open==="1";document.querySelectorAll("tr.idle").forEach(r=>r.hidden=hide);more.dataset.open=hide?"0":"1";more.textContent=hide?more.textContent.replace("hide","show"):more.textContent.replace("show","hide");});
 +const rm=document.getElementById("remind");if(rm)rm.addEventListener("click",async()=>{rm.disabled=true;out.className="msg";try{const r=await fetch(location.pathname,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"remind"})});const j=await r.json();if(!j.ok)throw new Error(j.error||"The emails couldn't be sent");out.className="msg ok";out.textContent="Emailed "+j.sent+(j.sent===1?" person.":" people.");}catch(e){out.className="msg bad";out.textContent=e.message;rm.disabled=false;}});
 +const cp=document.getElementById("copy");if(cp)cp.addEventListener("click",async()=>{const i=document.getElementById("link");try{await navigator.clipboard.writeText(i.value);cp.textContent="Copied";}catch{i.select();}});
 +`;
