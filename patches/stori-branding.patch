@@ -325,10 +325,10 @@ index 0000000..bbb6191
 +}
 diff --git a/apps/web/app/api/stori/poll-vote/[id]/route.ts b/apps/web/app/api/stori/poll-vote/[id]/route.ts
 new file mode 100644
-index 0000000..671fbf2
+index 0000000..c69629b
 --- /dev/null
 +++ b/apps/web/app/api/stori/poll-vote/[id]/route.ts
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,153 @@
 +// Stori Cymru: the page a guest opens from a meeting poll link (cwrdd.stori.cymru/poll/<id>, rewritten here by Caddy).
 +// Anyone with the link can vote; a second vote from the same email address replaces the first. See ../../v1/_polls.ts.
 +import { WEBAPP_URL } from "@calcom/lib/constants";
@@ -338,8 +338,19 @@ index 0000000..671fbf2
 +import { createTransport } from "nodemailer";
 +
 +import { eventTypeList, fail, json } from "../../v1/_lib";
-+import type { PollAnswer, PollVote } from "../../v1/_polls";
-+import { byDay, dayLabel, esc, getPoll, htmlResponse, lengthLabel, pageHtml, timeLabel, updatePoll } from "../../v1/_polls";
++import type { Poll, PollAnswer, PollVote } from "../../v1/_polls";
++import {
++  bestOption,
++  byDay,
++  dayLabel,
++  esc,
++  getPoll,
++  htmlResponse,
++  lengthLabel,
++  pageHtml,
++  timeLabel,
++  updatePoll,
++} from "../../v1/_polls";
 +
 +export const dynamic = "force-dynamic";
 +
@@ -430,41 +441,53 @@ index 0000000..671fbf2
 +  const votes = before ? poll.votes.map((v) => (v.email === email ? vote : v)) : [...poll.votes, vote];
 +  const saved = await updatePoll(id, { votes }, "open");
 +  if (!saved) return fail("Voting on this poll has closed");
-+  await tellOwner(poll.ownerUserId, poll.title, id, vote, !!before, poll.invitees, votes).catch(() => undefined);
++  await tellOwner({ ...poll, votes }, vote, !!before).catch(() => undefined);
 +  return json({ ok: true });
 +}
 +
-+// A short email to whoever made the poll each time someone answers (through the same mail route as Cwrdd's others).
-+async function tellOwner(
-+  ownerUserId: number,
-+  title: string,
-+  id: string,
-+  vote: PollVote,
-+  changed: boolean,
-+  invitees: string[],
-+  votes: PollVote[]
-+) {
-+  const owner = await prisma.user.findUnique({ where: { id: ownerUserId }, select: { email: true } });
++// An email to whoever made the poll each time someone answers (through the same mail route as Cwrdd's others), with
++// the best time so far and a button to the results page. It never books by itself: mail apps and virus scanners open
++// links in emails on their own, so a one-click "book" link could book a meeting by accident. Booking is one press on
++// the results page instead.
++async function tellOwner(poll: Poll, vote: PollVote, changed: boolean) {
++  const owner = await prisma.user.findUnique({ where: { id: poll.ownerUserId }, select: { email: true } });
 +  if (!owner?.email || !serverConfig.from) return;
-+  const yes = Object.values(vote.answers).filter((a) => a === "yes").length;
-+  const waiting = invitees.filter((e) => !votes.some((v) => v.email === e)).length;
-+  const link = `${WEBAPP_URL}/api/stori/poll/${id}`;
-+  const what = title || "your meeting poll";
-+  const text = `${vote.name} (${vote.email}) has ${changed ? "changed their answers" : "answered"} on "${what}": yes to ${yes} time${yes === 1 ? "" : "s"}.\n\n${votes.length} ${votes.length === 1 ? "person has" : "people have"} answered${waiting ? `, ${waiting} still to go` : ""}.\n\nSee the results and book a time: ${link}\n\nCwrdd`;
++  const et = (await eventTypeList()).find((t) => t.id === poll.eventTypeId);
++  const what = poll.title || et?.title || "your meeting poll";
++  const waiting = poll.invitees.filter((e) => !poll.votes.some((v) => v.email === e));
++  const everyone = poll.invitees.length > 0 && waiting.length === 0;
++  const best = bestOption(poll);
++  const link = `${WEBAPP_URL}/api/stori/poll/${poll.id}`;
++  const did = `${vote.name} ${changed ? "changed their answers" : "has answered"}`;
++  const bestLine = best
++    ? `Best time${everyone ? "" : " so far"}: ${dayLabel(best.start)}, ${timeLabel(best.start, poll.duration)} – ${best.yes} of ${poll.votes.length} can do it${best.maybe ? ` (${best.maybe} more if need be)` : ""}.`
++    : "Nobody has found a time that suits yet.";
++  const countLine = everyone
++    ? `Everyone you invited has answered (${poll.votes.length}).`
++    : `${poll.votes.length} ${poll.votes.length === 1 ? "person has" : "people have"} answered${waiting.length ? `; still waiting for ${waiting.join(", ")}` : ""}.`;
++  const subject = everyone ? `Everyone has answered – ready to book: ${what}` : `Meeting poll: ${did} – ${what}`;
++  const text = `${did} on "${what}".\n\n${bestLine}\n${countLine}\n\nReview and book: ${link}\n\nCwrdd`;
++  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1e1f21;max-width:560px">
++<p style="margin:0 0 12px">${esc(did)} on <b>${esc(what)}</b>.</p>
++<p style="margin:0 0 4px"><b>${esc(bestLine)}</b></p>
++<p style="margin:0 0 18px;color:#5f6063">${esc(countLine)}</p>
++<p style="margin:0 0 18px"><a href="${esc(link)}" style="display:inline-block;background:#cb2c30;color:#ffffff;font-weight:bold;text-decoration:none;padding:12px 22px;border-radius:999px">Review and book</a></p>
++<p style="margin:0;color:#5f6063;font-size:13px">The button opens the poll in Cwrdd (office network, VPN or a trusted device). The best time is at the top: press Book and everyone gets the invite.</p></div>`;
 +  await createTransport(serverConfig.transport).sendMail({
 +    from: `Cwrdd <${serverConfig.from}>`,
 +    to: owner.email,
-+    subject: `Meeting poll: ${vote.name} ${changed ? "changed their answers" : "has answered"} – ${what}`,
++    subject,
 +    text,
++    html,
 +    headers: serverConfig.headers,
 +  });
 +}
 diff --git a/apps/web/app/api/stori/poll/[id]/route.ts b/apps/web/app/api/stori/poll/[id]/route.ts
 new file mode 100644
-index 0000000..c1c9ba9
+index 0000000..2fca1bf
 --- /dev/null
 +++ b/apps/web/app/api/stori/poll/[id]/route.ts
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,192 @@
 +// Stori Cymru: one meeting poll's results (admins only) – who can do which time, the link to send, and Book.
 +// See ../../v1/_polls.ts.
 +import dayjs from "@calcom/dayjs";
@@ -476,6 +499,7 @@ index 0000000..c1c9ba9
 +import { TZ, eventTypeList, fail, json, whoIsCalling } from "../../v1/_lib";
 +import type { Poll, PollAnswer } from "../../v1/_polls";
 +import {
++  bestOption,
 +  byDay,
 +  dayLabel,
 +  deletePoll,
@@ -527,14 +551,14 @@ index 0000000..c1c9ba9
 +  const notVoted = poll.invitees.filter((e) => !poll.votes.some((v) => v.email === e));
 +
 +  const head = `<th>Time</th>${poll.votes.map((v) => `<th title="${esc(v.email)}">${esc(v.name.split(/\s+/)[0] || v.email)}</th>`).join("")}<th>Can do</th>${open ? "<th></th>" : ""}`;
-+  const best = Math.max(0, ...poll.options.map((o) => poll.votes.filter((v) => v.answers[o] === "yes").length));
++  const mostYes = Math.max(0, ...poll.options.map((o) => poll.votes.filter((v) => v.answers[o] === "yes").length));
 +  const body = byDay(poll.options)
 +    .map(([, opts]) =>
 +      opts
 +        .map((o) => {
 +          const yes = poll.votes.filter((v) => v.answers[o] === "yes").length;
 +          const maybe = poll.votes.filter((v) => v.answers[o] === "maybe").length;
-+          const top = poll.votes.length > 0 && yes === best && best > 0;
++          const top = poll.votes.length > 0 && yes === mostYes && mostYes > 0;
 +          return `<tr><td>${esc(dayLabel(o))}<br><b>${esc(timeLabel(o, poll.duration))}</b></td>${poll.votes
 +            .map((v) => `<td>${v.answers[o] ? MARK[v.answers[o]] : "–"}</td>`)
 +            .join("")}<td>${top ? "<b>" : ""}${yes}${maybe ? ` <span class="m">(+${maybe})</span>` : ""}${top ? "</b>" : ""}</td>${
@@ -551,10 +575,16 @@ index 0000000..c1c9ba9
 +      : poll.status === "closed"
 +        ? `<p class="msg bad" style="display:block">This poll is closed and its times are free again.</p>`
 +        : "";
++  const best = open ? bestOption(poll) : null;
++  const waiting = poll.invitees.length > 0 && notVoted.length === 0 ? "Everyone you invited has answered. " : "";
++  const bestBox = best
++    ? `<div class="msg ok" style="display:block;margin:0 0 18px"><b>${esc(waiting)}Best time: ${esc(dayLabel(best.start))}, ${esc(timeLabel(best.start, poll.duration))}</b><br>${best.yes} of ${poll.votes.length} can do it${best.maybe ? `, ${best.maybe} more if need be` : ""}.<br><button style="margin-top:10px" data-book="${esc(best.start)}">Book this time</button></div>`
++    : "";
 +  const html = `<p><a href="/polls">← All polls</a></p>
 +<h1>${esc(poll.title || et?.title || "Meeting poll")}</h1>
 +<p class="lead">${esc(et?.title || "")} · ${esc(lengthLabel(poll.duration))}${poll.location?.label ? ` · ${esc(poll.location.label)}` : ""}</p>
 +${status}
++${bestBox}
 +${
 +  open
 +    ? `<label for="link">Send everyone this link</label><div class="row"><div style="flex:3 1 260px"><input id="link" readonly value="${esc(link)}"></div><div style="flex:0 0 auto"><button id="copy" type="button">Copy link</button></div></div>
@@ -652,7 +682,7 @@ index 0000000..c1c9ba9
 +}
 diff --git a/apps/web/app/api/stori/poll/route.ts b/apps/web/app/api/stori/poll/route.ts
 new file mode 100644
-index 0000000..433224e
+index 0000000..741c82a
 --- /dev/null
 +++ b/apps/web/app/api/stori/poll/route.ts
 @@ -0,0 +1,130 @@
@@ -695,7 +725,7 @@ index 0000000..433224e
 +  const body = `<h1>Meeting polls</h1>
 +<p class="lead">Offer a few times to several people with one link. Everyone says which times they can do, and you book the one that suits. The times you offer are held in your diary until you book or close the poll.</p>
 +${rows ? `<div class="scroll"><table><thead><tr><th>Poll</th><th>Votes</th><th>Times</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted">No polls yet.</p>`}
-+<h2>New poll</h2>
++<h2 id="new">New poll</h2>
 +<form id="f">
 +<label for="et">Meeting</label><select id="et" required>${options}</select>
 +<div class="row"><div><label for="len">Length</label><select id="len"></select></div>
@@ -747,18 +777,18 @@ index 0000000..433224e
 +  const duration = Number(b.duration) || et.defaultLength;
 +  if (!et.lengths.includes(duration)) return fail(`${et.title} can be ${et.lengths.join(", ")} minutes long`);
 +  const times = (Array.isArray(b.times) ? b.times : []).map((t) => parseWhen(t)).filter((t) => !!t);
-+  const options = [...new Set(times.map((t) => t?.toDate().toISOString() as string))].sort();
++  const options = Array.from(new Set(times.map((t) => t?.toDate().toISOString() as string))).sort();
 +  if (options.length < 2) return fail("Offer at least two times");
 +  if (options.length > 30) return fail("Offer at most 30 times");
 +  if (options.some((o) => new Date(o).getTime() < Date.now())) return fail("One of those times has already gone");
-+  const invitees = [
-+    ...new Set(
++  const invitees = Array.from(
++    new Set(
 +      String(b.invitees || "")
 +        .split(/[\s,;]+/)
 +        .map((e) => e.trim().toLowerCase())
 +        .filter(Boolean)
-+    ),
-+  ];
++    )
++  );
 +  const bad = invitees.find((e) => !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e));
 +  if (bad) return fail(`"${bad}" isn't an email address`);
 +  if (invitees.length > 10) return fail("At most 10 people");
@@ -775,7 +805,7 @@ index 0000000..433224e
 +  const id = await createPoll({
 +    ownerUserId: caller.userId,
 +    hostUserId: host.id,
-+    holdUserIds: [...new Set([host.id, ...same.map((u) => u.id)])],
++    holdUserIds: Array.from(new Set([host.id, ...same.map((u) => u.id)])),
 +    eventTypeId: et.id,
 +    duration,
 +    title: String(b.title || "").trim().slice(0, 200),
@@ -1355,10 +1385,10 @@ index 0000000..1bdddf8
 +}
 diff --git a/apps/web/app/api/stori/v1/_polls.ts b/apps/web/app/api/stori/v1/_polls.ts
 new file mode 100644
-index 0000000..4554f8e
+index 0000000..6074176
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/_polls.ts
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,233 @@
 +// Stori Cymru: meeting polls (James, 21 Dec 2026), like Calendly's. James picks a few times for a meeting, sends one
 +// link to everyone, each person says which times they can do, and he books the one that suits. While a poll is open
 +// its times are held: Cwrdd treats them as busy for his profiles (packages/features/busyTimes/services/storiPollHolds.ts),
@@ -1517,7 +1547,7 @@ index 0000000..4554f8e
 +    if (!days.has(d)) days.set(d, []);
 +    days.get(d)?.push(o);
 +  }
-+  return [...days.entries()];
++  return Array.from(days.entries());
 +}
 +
 +/** The same look as Cwrdd's other pages of our own (Book manually). */
@@ -1571,6 +1601,27 @@ index 0000000..4554f8e
 +    status,
 +    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" },
 +  });
++
++/**
++ * The time that suits most people: the most "yes", then the most "if need be", then the earliest. Only future
++ * times count. null when nobody has said yes or if need be to any of them.
++ */
++export function bestOption(poll: Pick<Poll, "options" | "votes">) {
++  const now = Date.now();
++  let best: { start: string; yes: number; maybe: number } | null = null;
++  for (const start of [...poll.options].sort()) {
++    if (new Date(start).getTime() <= now) continue;
++    let yes = 0;
++    let maybe = 0;
++    for (const v of poll.votes) {
++      if (v.answers[start] === "yes") yes++;
++      else if (v.answers[start] === "maybe") maybe++;
++    }
++    if (!yes && !maybe) continue;
++    if (!best || yes > best.yes || (yes === best.yes && maybe > best.maybe)) best = { start, yes, maybe };
++  }
++  return best;
++}
 diff --git a/apps/web/app/layout.tsx b/apps/web/app/layout.tsx
 index 9a6dd27..b990849 100644
 --- a/apps/web/app/layout.tsx
@@ -1935,6 +1986,65 @@ index 29dfa02..97a443d 100644
                </Badge>
              </li>
            )}
+diff --git a/apps/web/modules/event-types/views/event-types-listing-view.tsx b/apps/web/modules/event-types/views/event-types-listing-view.tsx
+index fd110c5..2a0cd5e 100644
+--- a/apps/web/modules/event-types/views/event-types-listing-view.tsx
++++ b/apps/web/modules/event-types/views/event-types-listing-view.tsx
+@@ -930,11 +930,49 @@ const CTA = ({ profileOptions }: { profileOptions: ProfileOption[] }) => {
+         }}
+         placeholder={t("search")}
+       />
+-      <Button
+-        data-testid="new-event-type"
+-        href={`?dialog=new&eventPage=${profileOptions[0]?.slug ?? ""}`}>
+-        {t("new")}
+-      </Button>
++      {/* Stori Cymru (James, 21 Dec 2026): New offers a meeting poll as well as an event type, so the poll page
++          doesn't need remembering. The poll pages are our own (/api/stori/poll), outside the Next.js router. */}
++      <Dropdown modal={false}>
++        <DropdownMenuTrigger asChild>
++          <Button data-testid="new-event-type" EndIcon="chevron-down">
++            {t("new")}
++          </Button>
++        </DropdownMenuTrigger>
++        <DropdownMenuPortal>
++          <DropdownMenuContent align="end">
++            <DropdownMenuItem className="outline-none">
++              <DropdownItem
++                href={`?dialog=new&eventPage=${profileOptions[0]?.slug ?? ""}`}
++                StartIcon="calendar"
++                className="w-full rounded-none">
++                New event type
++              </DropdownItem>
++            </DropdownMenuItem>
++            <DropdownMenuItem className="outline-none">
++              <DropdownItem
++                type="button"
++                StartIcon="users"
++                className="w-full rounded-none"
++                onClick={() => {
++                  window.location.href = "/api/stori/poll#new";
++                }}>
++                New meeting poll
++              </DropdownItem>
++            </DropdownMenuItem>
++            <DropdownMenuItem className="outline-none">
++              <DropdownItem
++                type="button"
++                StartIcon="clipboard-check"
++                className="w-full rounded-none"
++                onClick={() => {
++                  window.location.href = "/api/stori/poll";
++                }}>
++                My meeting polls
++              </DropdownItem>
++            </DropdownMenuItem>
++          </DropdownMenuContent>
++        </DropdownMenuPortal>
++      </Dropdown>
+       <CreateEventTypeDialog profileOptions={profileOptions} />
+     </div>
+   );
 diff --git a/apps/web/modules/form-builder/components/Components.tsx b/apps/web/modules/form-builder/components/Components.tsx
 index c493145..c719741 100644
 --- a/apps/web/modules/form-builder/components/Components.tsx
