@@ -325,12 +325,12 @@ index 0000000..bbb6191
 +}
 diff --git a/apps/web/app/api/stori/poll-people/route.ts b/apps/web/app/api/stori/poll-people/route.ts
 new file mode 100644
-index 0000000..f73e54b
+index 0000000..ce505e8
 --- /dev/null
 +++ b/apps/web/app/api/stori/poll-people/route.ts
 @@ -0,0 +1,36 @@
 +// Stori Cymru: people to suggest in a meeting poll's "Who's invited" (admins only), from Cylch's contacts and
-+// enquiries (Cylch's /cwrdd-tool/people, reached inside the NAS; key in STORI_CYLCH_KEY). Name, organisation and
++// enquiries (Cylch's /cwrdd-tool/people at STORI_CYLCH_URL, through Caddy – Cylch answers only https; key in STORI_CYLCH_KEY). Name, organisation and
 +// email only. Without the key, or if Cylch can't be reached, there are simply no suggestions.
 +import type { NextRequest } from "next/server";
 +
@@ -346,7 +346,7 @@ index 0000000..f73e54b
 +  const q = (req.nextUrl.searchParams.get("q") || "").trim().slice(0, 80);
 +  const key = process.env.STORI_CYLCH_KEY || "";
 +  if (q.length < 2 || !key) return json({ ok: true, people: [], connected: !!key });
-+  const base = (process.env.STORI_CYLCH_URL || "http://scpm:4600").replace(/\/+$/, "");
++  const base = (process.env.STORI_CYLCH_URL || "https://cylch.stori.cymru").replace(/\/+$/, "");
 +  try {
 +    const res = await fetch(`${base}/cwrdd-tool/people?q=${encodeURIComponent(q)}`, {
 +      headers: { authorization: `Bearer ${key}` },
@@ -367,10 +367,10 @@ index 0000000..f73e54b
 +}
 diff --git a/apps/web/app/api/stori/poll-vote/[id]/route.ts b/apps/web/app/api/stori/poll-vote/[id]/route.ts
 new file mode 100644
-index 0000000..c69629b
+index 0000000..87e3c38
 --- /dev/null
 +++ b/apps/web/app/api/stori/poll-vote/[id]/route.ts
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,163 @@
 +// Stori Cymru: the page a guest opens from a meeting poll link (cwrdd.stori.cymru/poll/<id>, rewritten here by Caddy).
 +// Anyone with the link can vote; a second vote from the same email address replaces the first. See ../../v1/_polls.ts.
 +import { WEBAPP_URL } from "@calcom/lib/constants";
@@ -407,6 +407,7 @@ index 0000000..c69629b
 +  const et = (await eventTypeList()).find((t) => t.id === poll.eventTypeId);
 +  const host = await prisma.user.findUnique({ where: { id: poll.hostUserId }, select: { name: true } });
 +  const title = poll.title || et?.title || "Meeting";
++  const needsPhone = !!et?.questions.some((q) => q.type === "phone" && q.required);
 +  const intro = `<h1>${esc(title)}</h1>
 +<p class="lead">${esc(host?.name || "Stori Cymru")} · ${esc(lengthLabel(poll.duration))}${poll.location?.label ? ` · ${esc(poll.location.label)}` : ""}</p>
 +${poll.notes ? `<p>${esc(poll.notes).replace(/\n/g, "<br>")}</p>` : ""}`;
@@ -437,7 +438,11 @@ index 0000000..c69629b
 +<p>Which of these times could you do? Times are UK time (London).</p>
 +<form id="f">
 +<div class="row"><div><label for="name">Your name</label><input id="name" required maxlength="100" autocomplete="name"></div>
-+<div><label for="email">Your email</label><input id="email" type="email" required maxlength="200" autocomplete="email"></div></div>
++<div><label for="email">Your email</label><input id="email" type="email" required maxlength="200" autocomplete="email"></div>${
++    needsPhone
++      ? `<div><label for="phone">Contact number</label><input id="phone" type="tel" required maxlength="40" autocomplete="tel" placeholder="07…"></div>`
++      : ""
++  }</div>
 +${rows || '<p class="muted">All the times on this poll have passed.</p>'}
 +<button class="wide" id="go" type="submit">Send my answers</button>
 +<div class="msg" id="out"></div>
@@ -448,7 +453,7 @@ index 0000000..c69629b
 +const answers={};document.querySelectorAll("input[type=radio]:checked").forEach(i=>answers[i.name]=i.value);
 +if(!Object.keys(answers).length){out.className="msg bad";out.textContent="Choose Yes, If need be or No for at least one time.";return;}
 +const go=document.getElementById("go");go.disabled=true;
-+try{const r=await fetch(location.pathname,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:document.getElementById("name").value,email:document.getElementById("email").value,answers})});
++try{const r=await fetch(location.pathname,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:document.getElementById("name").value,email:document.getElementById("email").value,phone:(document.getElementById("phone")||{}).value||"",answers})});
 +const j=await r.json();if(!j.ok)throw new Error(j.error||"Your answers couldn't be saved");out.className="msg ok";out.textContent="Thank you – your answers have been saved. You'll get an invite once a time is chosen.";go.textContent="Update my answers";}
 +catch(err){out.className="msg bad";out.textContent=err.message;}go.disabled=false;});
 +`;
@@ -470,6 +475,11 @@ index 0000000..c69629b
 +  const email = String(b.email || "").trim().toLowerCase().slice(0, 200);
 +  if (!name) return fail("Please give your name");
 +  if (!isEmail(email)) return fail("Please give a valid email address");
++  const et = (await eventTypeList()).find((t) => t.id === poll.eventTypeId);
++  const phone = String(b.phone || "").replace(/[^\d+()\s-]/g, "").trim().slice(0, 40);
++  if (et?.questions.some((q) => q.type === "phone" && q.required) && phone.replace(/\D/g, "").length < 7) {
++    return fail("Please give a contact number");
++  }
 +  const given = (b.answers || {}) as Record<string, unknown>;
 +  const answers: Record<string, PollAnswer> = {};
 +  for (const o of poll.options) {
@@ -479,7 +489,7 @@ index 0000000..c69629b
 +  if (!Object.keys(answers).length) return fail("Please answer at least one time");
 +  const before = poll.votes.find((v) => v.email === email);
 +  if (!before && poll.votes.length >= 30) return fail("This poll has as many answers as it can take");
-+  const vote: PollVote = { name, email, answers, at: new Date().toISOString() };
++  const vote: PollVote = { name, email, ...(phone ? { phone } : {}), answers, at: new Date().toISOString() };
 +  const votes = before ? poll.votes.map((v) => (v.email === email ? vote : v)) : [...poll.votes, vote];
 +  const saved = await updatePoll(id, { votes }, "open");
 +  if (!saved) return fail("Voting on this poll has closed");
@@ -506,7 +516,7 @@ index 0000000..c69629b
 +    : "Nobody has found a time that suits yet.";
 +  const countLine = everyone
 +    ? `Everyone you invited has answered (${poll.votes.length}).`
-+    : `${poll.votes.length} ${poll.votes.length === 1 ? "person has" : "people have"} answered${waiting.length ? `; still waiting for ${waiting.join(", ")}` : ""}.`;
++    : `${poll.votes.length} ${poll.votes.length === 1 ? "person has" : "people have"} answered${waiting.length ? `; still waiting for ${waiting.map((e) => poll.names[e] || e).join(", ")}` : ""}.`;
 +  const subject = everyone ? `Everyone has answered – ready to book: ${what}` : `Meeting poll: ${did} – ${what}`;
 +  const text = `${did} on "${what}".\n\n${bestLine}\n${countLine}\n\nReview and book: ${link}\n\nCwrdd`;
 +  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1e1f21;max-width:560px">
@@ -526,10 +536,10 @@ index 0000000..c69629b
 +}
 diff --git a/apps/web/app/api/stori/poll/[id]/route.ts b/apps/web/app/api/stori/poll/[id]/route.ts
 new file mode 100644
-index 0000000..1d80f52
+index 0000000..878a3cc
 --- /dev/null
 +++ b/apps/web/app/api/stori/poll/[id]/route.ts
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,235 @@
 +// Stori Cymru: one meeting poll's results (admins only) – who can do which time, the link to send, and Book.
 +// See ../../v1/_polls.ts.
 +import dayjs from "@calcom/dayjs";
@@ -723,7 +733,12 @@ index 0000000..1d80f52
 +  const who = people(poll);
 +  if (!who.length) return fail("Nobody has voted or been invited yet");
 +  // The first person who said yes to that time is the main guest; everyone else on the poll is invited too.
-+  const main = poll.votes.find((v) => v.answers[start] === "yes") || who[0];
++  const main =
++    poll.votes.find((v) => v.answers[start] === "yes" && v.phone) ||
++    poll.votes.find((v) => v.answers[start] === "yes") ||
++    poll.votes.find((v) => v.phone) ||
++    who[0];
++  const mainPhone = "phone" in main ? main.phone : undefined;
 +  const guests = who.map((p) => p.email).filter((e) => e !== main.email);
 +  // Free the held times first, so the booking isn't blocked by its own hold. Only one click can do this.
 +  const claimed = await updatePoll(id, { status: "booking" }, "open");
@@ -736,6 +751,7 @@ index 0000000..1d80f52
 +        duration: poll.duration,
 +        name: main.name || main.email.split("@")[0],
 +        email: main.email,
++        ...(mainPhone ? { phone: mainPhone } : {}),
 +        guests,
 +        ...(poll.location?.type ? { location: { type: poll.location.type, value: poll.location.value || undefined } } : {}),
 +        ...(poll.title ? { title: poll.title } : {}),
@@ -1273,10 +1289,10 @@ index 0000000..f690e00
 +
 diff --git a/apps/web/app/api/stori/v1/_book.ts b/apps/web/app/api/stori/v1/_book.ts
 new file mode 100644
-index 0000000..3bceb98
+index 0000000..b649c8f
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/_book.ts
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,123 @@
 +// Stori Cymru: making a booking, shared by the private connection (/api/stori/v1/book) and meeting polls.
 +import { getRegularBookingService } from "@calcom/features/bookings/di/RegularBookingService.container";
 +import type { CreateRegularBookingData } from "@calcom/features/bookings/lib/dto/types";
@@ -1351,6 +1367,13 @@ index 0000000..3bceb98
 +  };
 +  const phoneQuestion = et.questions.find((q) => q.type === "phone");
 +  if (phoneQuestion && b.phone) responses[phoneQuestion.name] = b.phone;
++  // A meeting poll asks only for name, email and (when needed) a contact number; other required questions get the
++  // poll's title, so the booking isn't refused for a question nobody was asked.
++  if (b.skipRequired) {
++    for (const q of et.questions) {
++      if (q.required && q.type !== "phone" && !responses[q.name]) responses[q.name] = title || "Arranged with a meeting poll";
++    }
++  }
 +  const missing = et.questions.filter((q) => q.required && !responses[q.name]).map((q) => `${q.name} (${q.label})`);
 +  if (missing.length && !b.skipRequired) return fail(`${et.title} also needs: ${missing.join(", ")}`);
 +
@@ -1577,10 +1600,10 @@ index 0000000..976d8ff
 +}
 diff --git a/apps/web/app/api/stori/v1/_polls.ts b/apps/web/app/api/stori/v1/_polls.ts
 new file mode 100644
-index 0000000..67b2fee
+index 0000000..3ebda5a
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/_polls.ts
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,263 @@
 +// Stori Cymru: meeting polls (James, 21 Dec 2026), like Calendly's. James picks a few times for a meeting, sends one
 +// link to everyone, each person says which times they can do, and he books the one that suits. While a poll is open
 +// its times are held: Cwrdd treats them as busy for his profiles (packages/features/busyTimes/services/storiPollHolds.ts),
@@ -1595,7 +1618,14 @@ index 0000000..67b2fee
 +import { TZ } from "./_lib";
 +
 +export type PollAnswer = "yes" | "maybe" | "no";
-+export type PollVote = { name: string; email: string; answers: Record<string, PollAnswer>; at: string };
++export type PollVote = {
++  name: string;
++  email: string;
++  /** Asked for when the meeting type needs a contact number. */
++  phone?: string;
++  answers: Record<string, PollAnswer>;
++  at: string;
++};
 +export type PollLocation = { type: string; value?: string; label?: string };
 +export type Poll = {
 +  id: string;
