@@ -323,6 +323,469 @@ index 0000000..bbb6191
 +</script></body></html>`;
 +  return new NextResponse(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 +}
+diff --git a/apps/web/app/api/stori/poll-vote/[id]/route.ts b/apps/web/app/api/stori/poll-vote/[id]/route.ts
+new file mode 100644
+index 0000000..671fbf2
+--- /dev/null
++++ b/apps/web/app/api/stori/poll-vote/[id]/route.ts
+@@ -0,0 +1,130 @@
++// Stori Cymru: the page a guest opens from a meeting poll link (cwrdd.stori.cymru/poll/<id>, rewritten here by Caddy).
++// Anyone with the link can vote; a second vote from the same email address replaces the first. See ../../v1/_polls.ts.
++import { WEBAPP_URL } from "@calcom/lib/constants";
++import { serverConfig } from "@calcom/lib/serverConfig";
++import prisma from "@calcom/prisma";
++import type { NextRequest } from "next/server";
++import { createTransport } from "nodemailer";
++
++import { eventTypeList, fail, json } from "../../v1/_lib";
++import type { PollAnswer, PollVote } from "../../v1/_polls";
++import { byDay, dayLabel, esc, getPoll, htmlResponse, lengthLabel, pageHtml, timeLabel, updatePoll } from "../../v1/_polls";
++
++export const dynamic = "force-dynamic";
++
++type Params = { params: Promise<{ id: string }> };
++const ANSWERS: PollAnswer[] = ["yes", "maybe", "no"];
++const isEmail = (e: string) => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e);
++
++export async function GET(_req: NextRequest, { params }: Params) {
++  const { id } = await params;
++  const poll = await getPoll(id);
++  if (!poll) return htmlResponse(pageHtml("Poll not found", "<h1>This poll isn't here</h1><p class=\"lead\">The link may be wrong, or the poll has been removed.</p>"), 404);
++  const et = (await eventTypeList()).find((t) => t.id === poll.eventTypeId);
++  const host = await prisma.user.findUnique({ where: { id: poll.hostUserId }, select: { name: true } });
++  const title = poll.title || et?.title || "Meeting";
++  const intro = `<h1>${esc(title)}</h1>
++<p class="lead">${esc(host?.name || "Stori Cymru")} · ${esc(lengthLabel(poll.duration))}${poll.location?.label ? ` · ${esc(poll.location.label)}` : ""}</p>
++${poll.notes ? `<p>${esc(poll.notes).replace(/\n/g, "<br>")}</p>` : ""}`;
++
++  if (poll.status === "booked" && poll.bookedStart) {
++    return htmlResponse(
++      pageHtml(title, `${intro}<p class="msg ok" style="display:block">This meeting has been booked for <b>${esc(dayLabel(poll.bookedStart))}, ${esc(timeLabel(poll.bookedStart, poll.duration))}</b> (UK time). Everyone on the poll has been sent the invite.</p>`)
++    );
++  }
++  if (poll.status !== "open") {
++    return htmlResponse(pageHtml(title, `${intro}<p class="msg bad" style="display:block">Voting on this poll has closed.</p>`));
++  }
++  const future = poll.options.filter((o) => new Date(o).getTime() > Date.now());
++  const rows = byDay(future)
++    .map(
++      ([, opts]) =>
++        `<div class="day">${esc(dayLabel(opts[0]))}</div>${opts
++          .map(
++            (o) => `<div class="opt"><div><b>${esc(timeLabel(o, poll.duration))}</b></div><div class="choice" role="radiogroup" aria-label="${esc(dayLabel(o))} ${esc(timeLabel(o, poll.duration))}">
++<label><input type="radio" name="${esc(o)}" value="yes"><span class="y">Yes</span></label>
++<label><input type="radio" name="${esc(o)}" value="maybe"><span class="m">If need be</span></label>
++<label><input type="radio" name="${esc(o)}" value="no"><span class="n">No</span></label></div></div>`
++          )
++          .join("")}`
++    )
++    .join("");
++  const body = `${intro}
++<p>Which of these times could you do? Times are UK time (London).</p>
++<form id="f">
++<div class="row"><div><label for="name">Your name</label><input id="name" required maxlength="100" autocomplete="name"></div>
++<div><label for="email">Your email</label><input id="email" type="email" required maxlength="200" autocomplete="email"></div></div>
++${rows || '<p class="muted">All the times on this poll have passed.</p>'}
++<button class="wide" id="go" type="submit">Send my answers</button>
++<div class="msg" id="out"></div>
++</form>
++<p class="muted" style="margin-top:18px">Once everyone has answered, ${esc(host?.name?.split(/\s+/)[0] || "we")} will pick a time and you'll get a calendar invite. Changed your mind? Send your answers again with the same email address.</p>`;
++  const script = `
++document.getElementById("f").addEventListener("submit",async(e)=>{e.preventDefault();const out=document.getElementById("out");out.className="msg";
++const answers={};document.querySelectorAll("input[type=radio]:checked").forEach(i=>answers[i.name]=i.value);
++if(!Object.keys(answers).length){out.className="msg bad";out.textContent="Choose Yes, If need be or No for at least one time.";return;}
++const go=document.getElementById("go");go.disabled=true;
++try{const r=await fetch(location.pathname,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:document.getElementById("name").value,email:document.getElementById("email").value,answers})});
++const j=await r.json();if(!j.ok)throw new Error(j.error||"Your answers couldn't be saved");out.className="msg ok";out.textContent="Thank you – your answers have been saved. You'll get an invite once a time is chosen.";go.textContent="Update my answers";}
++catch(err){out.className="msg bad";out.textContent=err.message;}go.disabled=false;});
++`;
++  return htmlResponse(pageHtml(title, body, script));
++}
++
++export async function POST(req: NextRequest, { params }: Params) {
++  const { id } = await params;
++  const poll = await getPoll(id);
++  if (!poll) return fail("This poll isn't here", 404);
++  if (poll.status !== "open") return fail("Voting on this poll has closed");
++  let b: Record<string, unknown>;
++  try {
++    b = (await req.json()) as Record<string, unknown>;
++  } catch {
++    return fail("Send JSON");
++  }
++  const name = String(b.name || "").replace(/\s+/g, " ").trim().slice(0, 100);
++  const email = String(b.email || "").trim().toLowerCase().slice(0, 200);
++  if (!name) return fail("Please give your name");
++  if (!isEmail(email)) return fail("Please give a valid email address");
++  const given = (b.answers || {}) as Record<string, unknown>;
++  const answers: Record<string, PollAnswer> = {};
++  for (const o of poll.options) {
++    const a = given[o];
++    if (typeof a === "string" && (ANSWERS as string[]).includes(a)) answers[o] = a as PollAnswer;
++  }
++  if (!Object.keys(answers).length) return fail("Please answer at least one time");
++  const before = poll.votes.find((v) => v.email === email);
++  if (!before && poll.votes.length >= 30) return fail("This poll has as many answers as it can take");
++  const vote: PollVote = { name, email, answers, at: new Date().toISOString() };
++  const votes = before ? poll.votes.map((v) => (v.email === email ? vote : v)) : [...poll.votes, vote];
++  const saved = await updatePoll(id, { votes }, "open");
++  if (!saved) return fail("Voting on this poll has closed");
++  await tellOwner(poll.ownerUserId, poll.title, id, vote, !!before, poll.invitees, votes).catch(() => undefined);
++  return json({ ok: true });
++}
++
++// A short email to whoever made the poll each time someone answers (through the same mail route as Cwrdd's others).
++async function tellOwner(
++  ownerUserId: number,
++  title: string,
++  id: string,
++  vote: PollVote,
++  changed: boolean,
++  invitees: string[],
++  votes: PollVote[]
++) {
++  const owner = await prisma.user.findUnique({ where: { id: ownerUserId }, select: { email: true } });
++  if (!owner?.email || !serverConfig.from) return;
++  const yes = Object.values(vote.answers).filter((a) => a === "yes").length;
++  const waiting = invitees.filter((e) => !votes.some((v) => v.email === e)).length;
++  const link = `${WEBAPP_URL}/api/stori/poll/${id}`;
++  const what = title || "your meeting poll";
++  const text = `${vote.name} (${vote.email}) has ${changed ? "changed their answers" : "answered"} on "${what}": yes to ${yes} time${yes === 1 ? "" : "s"}.\n\n${votes.length} ${votes.length === 1 ? "person has" : "people have"} answered${waiting ? `, ${waiting} still to go` : ""}.\n\nSee the results and book a time: ${link}\n\nCwrdd`;
++  await createTransport(serverConfig.transport).sendMail({
++    from: `Cwrdd <${serverConfig.from}>`,
++    to: owner.email,
++    subject: `Meeting poll: ${vote.name} ${changed ? "changed their answers" : "has answered"} – ${what}`,
++    text,
++    headers: serverConfig.headers,
++  });
++}
+diff --git a/apps/web/app/api/stori/poll/[id]/route.ts b/apps/web/app/api/stori/poll/[id]/route.ts
+new file mode 100644
+index 0000000..c1c9ba9
+--- /dev/null
++++ b/apps/web/app/api/stori/poll/[id]/route.ts
+@@ -0,0 +1,185 @@
++// Stori Cymru: one meeting poll's results (admins only) – who can do which time, the link to send, and Book.
++// See ../../v1/_polls.ts.
++import dayjs from "@calcom/dayjs";
++import { WEBAPP_URL } from "@calcom/lib/constants";
++import type { NextRequest } from "next/server";
++import { NextResponse } from "next/server";
++
++import { book } from "../../v1/_book";
++import { TZ, eventTypeList, fail, json, whoIsCalling } from "../../v1/_lib";
++import type { Poll, PollAnswer } from "../../v1/_polls";
++import {
++  byDay,
++  dayLabel,
++  deletePoll,
++  esc,
++  getPoll,
++  htmlResponse,
++  lengthLabel,
++  pageHtml,
++  timeLabel,
++  updatePoll,
++} from "../../v1/_polls";
++
++export const dynamic = "force-dynamic";
++
++type Params = { params: Promise<{ id: string }> };
++
++const MARK: Record<PollAnswer, string> = { yes: '<span class="y">✓</span>', maybe: '<span class="m">~</span>', no: '<span class="n">✗</span>' };
++
++/** Everyone the meeting is for: the voters first (in the order they voted), then invited people who didn't vote. */
++function people(poll: Poll) {
++  const list: { email: string; name: string }[] = [];
++  const seen = new Set<string>();
++  for (const v of poll.votes) {
++    if (seen.has(v.email)) continue;
++    seen.add(v.email);
++    list.push({ email: v.email, name: v.name });
++  }
++  for (const e of poll.invitees) {
++    if (seen.has(e)) continue;
++    seen.add(e);
++    list.push({ email: e, name: "" });
++  }
++  return list;
++}
++
++export async function GET(req: NextRequest, { params }: Params) {
++  const caller = await whoIsCalling(req);
++  const { id } = await params;
++  if (!caller || caller.via !== "session") {
++    return NextResponse.redirect(
++      new URL(`/auth/login?callbackUrl=${encodeURIComponent(`/api/stori/poll/${id}`)}`, WEBAPP_URL)
++    );
++  }
++  const poll = await getPoll(id);
++  if (!poll) return htmlResponse(pageHtml("Poll not found", "<h1>Poll not found</h1><p><a href=\"/polls\">All polls</a></p>"), 404);
++  const et = (await eventTypeList()).find((t) => t.id === poll.eventTypeId);
++  const link = `${WEBAPP_URL}/poll/${poll.id}`;
++  const open = poll.status === "open";
++  const notVoted = poll.invitees.filter((e) => !poll.votes.some((v) => v.email === e));
++
++  const head = `<th>Time</th>${poll.votes.map((v) => `<th title="${esc(v.email)}">${esc(v.name.split(/\s+/)[0] || v.email)}</th>`).join("")}<th>Can do</th>${open ? "<th></th>" : ""}`;
++  const best = Math.max(0, ...poll.options.map((o) => poll.votes.filter((v) => v.answers[o] === "yes").length));
++  const body = byDay(poll.options)
++    .map(([, opts]) =>
++      opts
++        .map((o) => {
++          const yes = poll.votes.filter((v) => v.answers[o] === "yes").length;
++          const maybe = poll.votes.filter((v) => v.answers[o] === "maybe").length;
++          const top = poll.votes.length > 0 && yes === best && best > 0;
++          return `<tr><td>${esc(dayLabel(o))}<br><b>${esc(timeLabel(o, poll.duration))}</b></td>${poll.votes
++            .map((v) => `<td>${v.answers[o] ? MARK[v.answers[o]] : "–"}</td>`)
++            .join("")}<td>${top ? "<b>" : ""}${yes}${maybe ? ` <span class="m">(+${maybe})</span>` : ""}${top ? "</b>" : ""}</td>${
++            open ? `<td><button class="${top ? "" : "ghost"}" data-book="${esc(o)}">Book</button></td>` : ""
++          }</tr>`;
++        })
++        .join("")
++    )
++    .join("");
++
++  const status =
++    poll.status === "booked" && poll.bookedStart
++      ? `<p class="msg ok" style="display:block">Booked for ${esc(dayLabel(poll.bookedStart))}, ${esc(timeLabel(poll.bookedStart, poll.duration))}. Everyone has the invite, and the other times are free again.${poll.bookedUid ? ` <a href="/booking/${esc(poll.bookedUid)}">See the booking</a>` : ""}</p>`
++      : poll.status === "closed"
++        ? `<p class="msg bad" style="display:block">This poll is closed and its times are free again.</p>`
++        : "";
++  const html = `<p><a href="/polls">← All polls</a></p>
++<h1>${esc(poll.title || et?.title || "Meeting poll")}</h1>
++<p class="lead">${esc(et?.title || "")} · ${esc(lengthLabel(poll.duration))}${poll.location?.label ? ` · ${esc(poll.location.label)}` : ""}</p>
++${status}
++${
++  open
++    ? `<label for="link">Send everyone this link</label><div class="row"><div style="flex:3 1 260px"><input id="link" readonly value="${esc(link)}"></div><div style="flex:0 0 auto"><button id="copy" type="button">Copy link</button></div></div>
++<p class="muted">The ${poll.options.length} times are held in your diary while the poll is open.</p>`
++    : ""
++}
++<h2>${poll.votes.length ? `Votes (${poll.votes.length})` : "No votes yet"}</h2>
++${notVoted.length ? `<p class="muted">Not voted yet: ${notVoted.map(esc).join(", ")}</p>` : ""}
++<div class="scroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>
++<p class="muted">✓ yes &nbsp; <span class="m">~</span> if need be &nbsp; ✗ no</p>
++${
++  open
++    ? `<p class="muted">Book sends everyone the invite${et?.locations.some((l) => /video/i.test(l.type)) ? " with one Teams or Zoom link" : ""}, and frees the other times.</p>
++<div class="row" style="margin-top:12px"><div><button class="ghost" id="close" type="button">Close poll without booking</button></div></div>`
++    : `<div class="row" style="margin-top:12px"><div><button class="ghost" id="del" type="button">Delete this poll</button></div></div>`
++}
++<div class="msg" id="out"></div>`;
++  const script = `
++const out=document.getElementById("out");
++const go=async(body,confirmText)=>{if(confirmText&&!confirm(confirmText))return;out.className="msg";document.querySelectorAll("button").forEach(b=>b.disabled=true);
++try{const r=await fetch(location.pathname,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!j.ok)throw new Error(j.error||"That didn't work");
++if(j.gone){location.href="/polls";return;}location.reload();}catch(e){out.className="msg bad";out.textContent=e.message;document.querySelectorAll("button").forEach(b=>b.disabled=false);}};
++document.querySelectorAll("[data-book]").forEach(b=>b.addEventListener("click",()=>go({action:"book",start:b.dataset.book},"Book this time and send everyone the invite?")));
++const c=document.getElementById("close");if(c)c.addEventListener("click",()=>go({action:"close"},"Close the poll? Its times will be free again and nothing is booked."));
++const d=document.getElementById("del");if(d)d.addEventListener("click",()=>go({action:"delete"},"Delete this poll? Any booking it made stays."));
++const cp=document.getElementById("copy");if(cp)cp.addEventListener("click",async()=>{const i=document.getElementById("link");try{await navigator.clipboard.writeText(i.value);cp.textContent="Copied";}catch{i.select();}});
++`;
++  return htmlResponse(pageHtml(poll.title || "Meeting poll", html, script));
++}
++
++export async function POST(req: NextRequest, { params }: Params) {
++  const caller = await whoIsCalling(req);
++  if (!caller || caller.via !== "session") return fail("Sign in to Cwrdd first", 401);
++  const { id } = await params;
++  const poll = await getPoll(id);
++  if (!poll) return fail("Poll not found", 404);
++  let b: Record<string, unknown>;
++  try {
++    b = (await req.json()) as Record<string, unknown>;
++  } catch {
++    return fail("Send JSON");
++  }
++
++  if (b.action === "close") {
++    await updatePoll(id, { status: "closed" }, "open");
++    return json({ ok: true });
++  }
++  if (b.action === "delete") {
++    if (poll.status === "open" || poll.status === "booking") return fail("Close the poll first");
++    await deletePoll(id);
++    return json({ ok: true, gone: true });
++  }
++  if (b.action !== "book") return fail("Unknown action");
++
++  const start = String(b.start || "");
++  if (!poll.options.includes(start)) return fail("That time isn't one of this poll's");
++  const who = people(poll);
++  if (!who.length) return fail("Nobody has voted or been invited yet");
++  // The first person who said yes to that time is the main guest; everyone else on the poll is invited too.
++  const main = poll.votes.find((v) => v.answers[start] === "yes") || who[0];
++  const guests = who.map((p) => p.email).filter((e) => e !== main.email);
++  // Free the held times first, so the booking isn't blocked by its own hold. Only one click can do this.
++  const claimed = await updatePoll(id, { status: "booking" }, "open");
++  if (!claimed) return fail("This poll has already been booked or closed");
++  try {
++    const res = await book(
++      {
++        eventTypeId: poll.eventTypeId,
++        start: dayjs(start).tz(TZ).format("YYYY-MM-DDTHH:mm"),
++        duration: poll.duration,
++        name: main.name || main.email.split("@")[0],
++        email: main.email,
++        guests,
++        ...(poll.location?.type ? { location: { type: poll.location.type, value: poll.location.value || undefined } } : {}),
++        ...(poll.title ? { title: poll.title } : {}),
++        notes: poll.notes || "",
++        skipRequired: true,
++      },
++      caller.userId
++    );
++    const out = (await res.json()) as { ok?: boolean; uid?: string; error?: string };
++    if (!out.ok) throw new Error(out.error || "Cwrdd couldn't make the booking");
++    await updatePoll(id, { status: "booked", bookedUid: out.uid || null, bookedStart: start });
++    return json({ ok: true, uid: out.uid });
++  } catch (err) {
++    await updatePoll(id, { status: "open" });
++    const message = err instanceof Error ? err.message : String(err);
++    return fail(
++      /no_available_users_found|not available|already has booking/i.test(message)
++        ? "That time isn't free any more (something else is in your diary then)."
++        : message,
++      409
++    );
++  }
++}
+diff --git a/apps/web/app/api/stori/poll/route.ts b/apps/web/app/api/stori/poll/route.ts
+new file mode 100644
+index 0000000..433224e
+--- /dev/null
++++ b/apps/web/app/api/stori/poll/route.ts
+@@ -0,0 +1,130 @@
++// Stori Cymru: meeting polls – the list and "New poll" (admins only). Opened at cwrdd.stori.cymru/polls.
++// See ../v1/_polls.ts for how polls work.
++import { WEBAPP_URL } from "@calcom/lib/constants";
++import prisma from "@calcom/prisma";
++import type { NextRequest } from "next/server";
++import { NextResponse } from "next/server";
++
++import { eventTypeList, fail, json, parseWhen, whoIsCalling } from "../v1/_lib";
++import { createPoll, dayLabel, esc, htmlResponse, lengthLabel, listPolls, pageHtml } from "../v1/_polls";
++
++export const dynamic = "force-dynamic";
++
++const signIn = () =>
++  NextResponse.redirect(new URL(`/auth/login?callbackUrl=${encodeURIComponent("/polls")}`, WEBAPP_URL));
++
++export async function GET(req: NextRequest) {
++  const caller = await whoIsCalling(req);
++  if (!caller || caller.via !== "session") return signIn();
++  const types = (await eventTypeList()).filter((t) => !!t.profile && !t.hidden);
++  const profiles = await prisma.user.findMany({ select: { username: true, name: true } });
++  const nameOf = new Map(profiles.map((p) => [p.username || "", p.name || p.username || ""]));
++  const polls = await listPolls();
++  const titleOf = new Map(types.map((t) => [t.id, t.title]));
++  const rows = polls
++    .map((p) => {
++      const voted = p.votes.length;
++      const when = p.status === "booked" && p.bookedStart ? dayLabel(p.bookedStart) : `${p.options.length} times`;
++      return `<tr><td><a href="/api/stori/poll/${p.id}">${esc(p.title || titleOf.get(p.eventTypeId) || "Meeting poll")}</a><br><span class="muted">${esc(dayLabel(p.created))}</span></td><td>${voted}${p.invitees.length ? ` of ${p.invitees.length}` : ""} voted</td><td>${esc(when)}</td><td><span class="pill ${p.status === "booking" ? "open" : p.status}">${p.status === "open" ? "Open" : p.status === "booked" ? "Booked" : p.status === "booking" ? "Booking…" : "Closed"}</span></td></tr>`;
++    })
++    .join("");
++  const options = types
++    .map(
++      (t) =>
++        `<option value="${t.id}" data-lengths="${t.lengths.join(",")}" data-default="${t.defaultLength}" data-locations="${esc(JSON.stringify(t.locations))}">${esc(nameOf.get(t.profile) || t.profile)} – ${esc(t.title)}</option>`
++    )
++    .join("");
++  const body = `<h1>Meeting polls</h1>
++<p class="lead">Offer a few times to several people with one link. Everyone says which times they can do, and you book the one that suits. The times you offer are held in your diary until you book or close the poll.</p>
++${rows ? `<div class="scroll"><table><thead><tr><th>Poll</th><th>Votes</th><th>Times</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted">No polls yet.</p>`}
++<h2>New poll</h2>
++<form id="f">
++<label for="et">Meeting</label><select id="et" required>${options}</select>
++<div class="row"><div><label for="len">Length</label><select id="len"></select></div>
++<div><label for="loc">Where</label><select id="loc"></select></div></div>
++<div id="locv" style="display:none"><label for="locval">Address or details</label><input id="locval" autocomplete="off"></div>
++<label for="title">Title <span class="muted">(optional, e.g. "Diabetes screening – planning")</span></label><input id="title" maxlength="200" autocomplete="off">
++<label for="notes">Note for everyone <span class="muted">(optional)</span></label><textarea id="notes" rows="2" maxlength="1000"></textarea>
++<label for="who">Who's invited <span class="muted">(optional: email addresses, so you can see who hasn't voted)</span></label><textarea id="who" rows="2" placeholder="name@example.com, another@example.com"></textarea>
++<h2>Pick the times to offer</h2>
++<p class="muted" id="hint">Your free times for the next four weeks. Tick each one you'd like to offer.</p>
++<div id="slots"><p class="muted">Loading your free times…</p></div>
++<button class="wide" id="go" type="submit">Create poll</button>
++<div class="msg" id="out"></div>
++</form>`;
++  const script = `
++const $=(i)=>document.getElementById(i);
++const et=$("et"),len=$("len"),loc=$("loc"),locv=$("locv");
++const pad=(n)=>String(n).padStart(2,"0");
++const ymd=(d)=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
++const dayName=(s)=>new Date(s+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
++function fill(){const o=et.selectedOptions[0];const ls=o.dataset.lengths.split(",");len.innerHTML=ls.map(l=>'<option value="'+l+'"'+(l===o.dataset.default?" selected":"")+'>'+(l%60===0?(l/60)+" hour"+(l==60?"":"s"):l+" minutes")+'</option>').join("");
++const locs=JSON.parse(o.dataset.locations||"[]");loc.innerHTML=locs.map((l,i)=>'<option value="'+i+'">'+l.label.replace(/</g,"&lt;")+'</option>').join("");showv();load();}
++function showv(){const o=et.selectedOptions[0];const l=JSON.parse(o.dataset.locations||"[]")[Number(loc.value)];locv.style.display=l&&l.needsValue?"block":"none";}
++async function load(){const box=$("slots");box.innerHTML='<p class="muted">Loading your free times…</p>';const from=new Date(),to=new Date(Date.now()+27*864e5);
++try{const r=await fetch("/api/stori/v1/slots?eventTypeId="+et.value+"&duration="+len.value+"&from="+ymd(from)+"&to="+ymd(to));const j=await r.json();if(!j.ok)throw new Error(j.error||"Couldn't read the free times");
++const days=Object.keys(j.days).sort();if(!days.length){box.innerHTML='<p class="muted">No free times in the next four weeks for this meeting.</p>';return;}
++box.innerHTML=days.map(d=>'<div class="day">'+dayName(d)+'</div><div class="slots">'+j.days[d].map(t=>'<label><input type="checkbox" name="t" value="'+d+"T"+t+'"><span>'+t+'</span></label>').join("")+'</div>').join("");}catch(e){box.innerHTML='<p class="msg bad" style="display:block">'+String(e.message).replace(/</g,"&lt;")+'</p>';}}
++et.addEventListener("change",fill);len.addEventListener("change",load);loc.addEventListener("change",showv);fill();
++$("f").addEventListener("submit",async(e)=>{e.preventDefault();const out=$("out");out.className="msg";const times=[...document.querySelectorAll('input[name=t]:checked')].map(i=>i.value);
++if(times.length<2){out.className="msg bad";out.textContent="Tick at least two times to offer.";return;}
++const o=et.selectedOptions[0];const l=JSON.parse(o.dataset.locations||"[]")[Number(loc.value)]||null;
++$("go").disabled=true;try{const r=await fetch("/api/stori/poll",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({eventTypeId:Number(et.value),duration:Number(len.value),location:l?{type:l.type,label:l.label,value:$("locval").value}:null,title:$("title").value,notes:$("notes").value,invitees:$("who").value,times})});
++const j=await r.json();if(!j.ok)throw new Error(j.error||"Couldn't make the poll");location.href="/api/stori/poll/"+j.id+"?new=1";}catch(err){out.className="msg bad";out.textContent=err.message;$("go").disabled=false;}});
++`;
++  return htmlResponse(pageHtml("Meeting polls", body, script));
++}
++
++export async function POST(req: NextRequest) {
++  const caller = await whoIsCalling(req);
++  if (!caller || caller.via !== "session") return fail("Sign in to Cwrdd first", 401);
++  let b: Record<string, unknown>;
++  try {
++    b = (await req.json()) as Record<string, unknown>;
++  } catch {
++    return fail("Send JSON");
++  }
++  const et = (await eventTypeList()).find((t) => t.id === Number(b.eventTypeId));
++  if (!et) return fail("Choose a meeting");
++  const duration = Number(b.duration) || et.defaultLength;
++  if (!et.lengths.includes(duration)) return fail(`${et.title} can be ${et.lengths.join(", ")} minutes long`);
++  const times = (Array.isArray(b.times) ? b.times : []).map((t) => parseWhen(t)).filter((t) => !!t);
++  const options = [...new Set(times.map((t) => t?.toDate().toISOString() as string))].sort();
++  if (options.length < 2) return fail("Offer at least two times");
++  if (options.length > 30) return fail("Offer at most 30 times");
++  if (options.some((o) => new Date(o).getTime() < Date.now())) return fail("One of those times has already gone");
++  const invitees = [
++    ...new Set(
++      String(b.invitees || "")
++        .split(/[\s,;]+/)
++        .map((e) => e.trim().toLowerCase())
++        .filter(Boolean)
++    ),
++  ];
++  const bad = invitees.find((e) => !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e));
++  if (bad) return fail(`"${bad}" isn't an email address`);
++  if (invitees.length > 10) return fail("At most 10 people");
++  const loc = (b.location || null) as { type?: string; label?: string; value?: string } | null;
++  const place = loc?.type ? et.locations.find((l) => l.type === loc.type) : null;
++  if (loc?.type && !place) return fail(`${et.title} can't be held there`);
++  if (place?.needsValue && !String(loc?.value || "").trim()) return fail(`Say where for "${place.label}"`);
++  const host = await prisma.user.findFirst({ where: { username: et.profile }, select: { id: true, name: true } });
++  if (!host) return fail("That meeting's profile is missing");
++  // The poll's times are held on every profile of the same person (James's own and Iago), as they share his diary.
++  const same = host.name
++    ? await prisma.user.findMany({ where: { name: host.name }, select: { id: true } })
++    : [{ id: host.id }];
++  const id = await createPoll({
++    ownerUserId: caller.userId,
++    hostUserId: host.id,
++    holdUserIds: [...new Set([host.id, ...same.map((u) => u.id)])],
++    eventTypeId: et.id,
++    duration,
++    title: String(b.title || "").trim().slice(0, 200),
++    notes: String(b.notes || "").trim().slice(0, 1000),
++    location: place ? { type: place.type, label: place.label, value: String(loc?.value || "").trim().slice(0, 300) } : null,
++    options,
++    invitees,
++  });
++  return json({ ok: true, id, link: `${WEBAPP_URL}/poll/${id}`, length: lengthLabel(duration) });
++}
 diff --git a/apps/web/app/api/stori/switch/route.ts b/apps/web/app/api/stori/switch/route.ts
 new file mode 100644
 index 0000000..abe3ab5
@@ -422,10 +885,10 @@ index 0000000..abe3ab5
 +}
 diff --git a/apps/web/app/api/stori/v1/[action]/route.ts b/apps/web/app/api/stori/v1/[action]/route.ts
 new file mode 100644
-index 0000000..61a6345
+index 0000000..bbf6868
 --- /dev/null
 +++ b/apps/web/app/api/stori/v1/[action]/route.ts
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,239 @@
 +// Stori Cymru: Cwrdd's private connection (see ../_lib.ts). One address per job:
 +//   GET  /api/stori/v1/event-types                      the booking pages and what each needs
 +//   GET  /api/stori/v1/slots?eventTypeId=&from=&to=     free start times (UK time), duration optional
@@ -443,6 +906,7 @@ index 0000000..61a6345
 +import { CreationSource } from "@calcom/prisma/enums";
 +import type { NextRequest } from "next/server";
 +
++import { type BookBody, book } from "../_book";
 +import { TZ, eventTypeList, fail, json, parseWhen, ukTime, whoIsCalling } from "../_lib";
 +
 +export const dynamic = "force-dynamic";
@@ -530,15 +994,6 @@ index 0000000..61a6345
 +  return fail("Unknown address", 404);
 +}
 +
-+type BookBody = {
-+  eventTypeId?: number;
-+  start?: string;
-+  duration?: number;
-+  name?: string;
-+  email?: string;
-+  phone?: string;
-+  notes?: string;
-+  location?: { type?: string; value?: string };
 +  answers?: Record<string, unknown>;
 +  language?: "English" | "Cymraeg";
 +  override?: boolean;
@@ -673,7 +1128,34 @@ index 0000000..61a6345
 +  });
 +}
 +
-+async function book(b: BookBody, actingUserId?: number) {
+diff --git a/apps/web/app/api/stori/v1/_book.ts b/apps/web/app/api/stori/v1/_book.ts
+new file mode 100644
+index 0000000..ab2df18
+--- /dev/null
++++ b/apps/web/app/api/stori/v1/_book.ts
+@@ -0,0 +1,108 @@
++// Stori Cymru: making a booking, shared by the private connection (/api/stori/v1/book) and meeting polls.
++import { getRegularBookingService } from "@calcom/features/bookings/di/RegularBookingService.container";
++import type { CreateRegularBookingData } from "@calcom/features/bookings/lib/dto/types";
++import prisma from "@calcom/prisma";
++import { CreationSource } from "@calcom/prisma/enums";
++
++import { TZ, eventTypeList, fail, json, parseWhen, ukTime } from "./_lib";
++
++export type BookBody = {
++  /** A meeting poll books for several people at once: questions they weren't asked are left empty. */
++  skipRequired?: boolean;
++  eventTypeId?: number;
++  start?: string;
++  duration?: number;
++  name?: string;
++  email?: string;
++  phone?: string;
++  notes?: string;
++  location?: { type?: string; value?: string };
++
++
++export async function book(b: BookBody, actingUserId?: number) {
 +  const eventTypeId = Number(b.eventTypeId);
 +  const start = parseWhen(b.start);
 +  const name = String(b.name || "").trim();
@@ -719,7 +1201,7 @@ index 0000000..61a6345
 +  const phoneQuestion = et.questions.find((q) => q.type === "phone");
 +  if (phoneQuestion && b.phone) responses[phoneQuestion.name] = b.phone;
 +  const missing = et.questions.filter((q) => q.required && !responses[q.name]).map((q) => `${q.name} (${q.label})`);
-+  if (missing.length) return fail(`${et.title} also needs: ${missing.join(", ")}`);
++  if (missing.length && !b.skipRequired) return fail(`${et.title} also needs: ${missing.join(", ")}`);
 +
 +  // The same body the public booking page sends (mapBookingToMutationInput); the declared type is a union whose
 +  // first member is the legacy shape without "responses", hence the cast through unknown.
@@ -872,6 +1354,224 @@ index 0000000..1bdddf8
 +    };
 +  });
 +}
+diff --git a/apps/web/app/api/stori/v1/_polls.ts b/apps/web/app/api/stori/v1/_polls.ts
+new file mode 100644
+index 0000000..4554f8e
+--- /dev/null
++++ b/apps/web/app/api/stori/v1/_polls.ts
+@@ -0,0 +1,212 @@
++// Stori Cymru: meeting polls (James, 21 Dec 2026), like Calendly's. James picks a few times for a meeting, sends one
++// link to everyone, each person says which times they can do, and he books the one that suits. While a poll is open
++// its times are held: Cwrdd treats them as busy for his profiles (packages/features/busyTimes/services/storiPollHolds.ts),
++// so nobody else books them; booking the winner or closing the poll frees them.
++//
++// Kept in a table of its own, "StoriPoll", made on first use (no Prisma model, so no Cal.diy migration to carry).
++import crypto from "node:crypto";
++
++import dayjs from "@calcom/dayjs";
++import prisma from "@calcom/prisma";
++
++import { TZ } from "./_lib";
++
++export type PollAnswer = "yes" | "maybe" | "no";
++export type PollVote = { name: string; email: string; answers: Record<string, PollAnswer>; at: string };
++export type PollLocation = { type: string; value?: string; label?: string };
++export type Poll = {
++  id: string;
++  created: string;
++  ownerUserId: number;
++  hostUserId: number;
++  holdUserIds: number[];
++  eventTypeId: number;
++  duration: number;
++  title: string;
++  notes: string;
++  location: PollLocation | null;
++  /** Start times, as UTC ISO strings. */
++  options: string[];
++  invitees: string[];
++  votes: PollVote[];
++  status: "open" | "booking" | "booked" | "closed";
++  bookedUid: string | null;
++  bookedStart: string | null;
++};
++
++let ready: Promise<unknown> | null = null;
++export function ensureTable() {
++  ready =
++    ready ||
++    prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "StoriPoll" (
++      id text PRIMARY KEY,
++      created timestamptz NOT NULL DEFAULT now(),
++      updated timestamptz NOT NULL DEFAULT now(),
++      "ownerUserId" integer NOT NULL,
++      "hostUserId" integer NOT NULL,
++      "holdUserIds" integer[] NOT NULL DEFAULT '{}',
++      "eventTypeId" integer NOT NULL,
++      duration integer NOT NULL,
++      title text NOT NULL DEFAULT '',
++      notes text NOT NULL DEFAULT '',
++      location jsonb,
++      options jsonb NOT NULL DEFAULT '[]',
++      invitees jsonb NOT NULL DEFAULT '[]',
++      votes jsonb NOT NULL DEFAULT '[]',
++      status text NOT NULL DEFAULT 'open',
++      "bookedUid" text,
++      "bookedStart" text
++    )`);
++  return ready;
++}
++
++type Row = Omit<Poll, "created"> & { created: Date };
++const fromRow = (r: Row): Poll => ({
++  ...r,
++  created: new Date(r.created).toISOString(),
++  options: (r.options as unknown as string[]) || [],
++  invitees: (r.invitees as unknown as string[]) || [],
++  votes: (r.votes as unknown as PollVote[]) || [],
++  holdUserIds: r.holdUserIds || [],
++});
++
++export async function getPoll(id: string): Promise<Poll | null> {
++  if (!/^[A-Za-z0-9_-]{10,40}$/.test(id)) return null;
++  await ensureTable();
++  const rows = await prisma.$queryRawUnsafe<Row[]>(`SELECT * FROM "StoriPoll" WHERE id = $1`, id);
++  return rows[0] ? fromRow(rows[0]) : null;
++}
++
++export async function listPolls(): Promise<Poll[]> {
++  await ensureTable();
++  const rows = await prisma.$queryRawUnsafe<Row[]>(`SELECT * FROM "StoriPoll" ORDER BY created DESC LIMIT 100`);
++  return rows.map(fromRow);
++}
++
++export async function createPoll(p: Omit<Poll, "id" | "created" | "votes" | "status" | "bookedUid" | "bookedStart">) {
++  await ensureTable();
++  const id = crypto.randomBytes(12).toString("base64url");
++  await prisma.$executeRawUnsafe(
++    `INSERT INTO "StoriPoll" (id, "ownerUserId", "hostUserId", "holdUserIds", "eventTypeId", duration, title, notes, location, options, invitees)
++     VALUES ($1, $2, $3, $4::integer[], $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb)`,
++    id,
++    p.ownerUserId,
++    p.hostUserId,
++    p.holdUserIds,
++    p.eventTypeId,
++    p.duration,
++    p.title,
++    p.notes,
++    JSON.stringify(p.location),
++    JSON.stringify(p.options),
++    JSON.stringify(p.invitees)
++  );
++  return id;
++}
++
++/** Change a poll's votes and/or status. `onlyIfStatus` makes it a compare-and-set, so two clicks can't both book. */
++export async function updatePoll(
++  id: string,
++  change: { votes?: PollVote[]; status?: Poll["status"]; bookedUid?: string | null; bookedStart?: string | null },
++  onlyIfStatus?: Poll["status"]
++) {
++  await ensureTable();
++  const sets: string[] = ["updated = now()"];
++  const args: unknown[] = [id];
++  const add = (sql: string, v: unknown) => {
++    args.push(v);
++    sets.push(sql.replace("?", `$${args.length}`));
++  };
++  if (change.votes) add("votes = ?::jsonb", JSON.stringify(change.votes));
++  if (change.status) add("status = ?", change.status);
++  if (change.bookedUid !== undefined) add(`"bookedUid" = ?`, change.bookedUid);
++  if (change.bookedStart !== undefined) add(`"bookedStart" = ?`, change.bookedStart);
++  let where = "id = $1";
++  if (onlyIfStatus) {
++    args.push(onlyIfStatus);
++    where += ` AND status = $${args.length}`;
++  }
++  return prisma.$executeRawUnsafe(`UPDATE "StoriPoll" SET ${sets.join(", ")} WHERE ${where}`, ...args);
++}
++
++export async function deletePoll(id: string) {
++  await ensureTable();
++  return prisma.$executeRawUnsafe(`DELETE FROM "StoriPoll" WHERE id = $1`, id);
++}
++
++// ---------- shown to people ----------
++export const esc = (s: unknown) =>
++  String(s ?? "").replace(
++    /[&<>"']/g,
++    (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string
++  );
++/** "Wednesday 6 January" */
++export const dayLabel = (iso: string) => dayjs(iso).tz(TZ).format("dddd D MMMM");
++/** "13:30–14:30" */
++export const timeLabel = (iso: string, duration: number) =>
++  `${dayjs(iso).tz(TZ).format("HH:mm")}–${dayjs(iso).add(duration, "minute").tz(TZ).format("HH:mm")}`;
++export const lengthLabel = (m: number) =>
++  m % 60 === 0 ? `${m / 60} hour${m === 60 ? "" : "s"}` : m > 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} minutes`;
++
++/** The options grouped by UK day, in order. */
++export function byDay(options: string[]) {
++  const days = new Map<string, string[]>();
++  for (const o of [...options].sort()) {
++    const d = dayjs(o).tz(TZ).format("YYYY-MM-DD");
++    if (!days.has(d)) days.set(d, []);
++    days.get(d)?.push(o);
++  }
++  return [...days.entries()];
++}
++
++/** The same look as Cwrdd's other pages of our own (Book manually). */
++export const PAGE_STYLE = `
++@font-face{font-family:"Basic Sans";src:url("/fonts/BasicSans-Regular.otf");font-weight:400}
++@font-face{font-family:"Basic Sans";src:url("/fonts/BasicSans-Bold.otf");font-weight:700}
++:root{--bg:#efebe5;--card:#fff;--ink:#1e1f21;--muted:#5f6063;--line:#e2ddd5;--red:#cb2c30;--redd:#a8242a;--yes:#1f7a4d;--yesbg:#e3f5ec;--maybe:#8a5a00;--maybebg:#fdf1d8;--no:#8c1d26;--nobg:#fde8eb}
++@media(prefers-color-scheme:dark){:root{--bg:#18181a;--card:#242326;--ink:#f1efe9;--muted:#b3b0a9;--line:#3b3a3e;--yesbg:#16352a;--yes:#7fd6a8;--maybebg:#3a2e12;--maybe:#f0c46b;--nobg:#3d1b20;--no:#ff9aa4}}
++*{box-sizing:border-box}
++body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Basic Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
++main{max-width:720px;margin:32px auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px}
++.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}.brand img{height:34px}
++h1{margin:0 0 4px;font-size:28px;line-height:34px}h2{font-size:18px;margin:22px 0 8px}
++p.lead,.muted{color:var(--muted)}p.lead{margin:0 0 18px}
++label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
++input,select,textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid #c9c3b9;border-radius:10px;background:var(--card);color:inherit}
++.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1 1 180px}
++button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:var(--red);color:#fff;font:700 15px "Basic Sans",system-ui,sans-serif;cursor:pointer;text-decoration:none}
++button.ghost,.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
++button:disabled{opacity:.6;cursor:default}
++.wide{width:100%;margin-top:20px}
++.msg{margin-top:16px;padding:12px 14px;border-radius:12px;display:none}.msg.ok{display:block;background:var(--yesbg);color:var(--yes)}.msg.bad{display:block;background:var(--nobg);color:var(--no)}
++a{color:var(--redd)}
++.day{margin:18px 0 6px;font-weight:700}
++.opt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
++.choice{display:flex;gap:6px}.choice label{margin:0;font-weight:700;font-size:14px;cursor:pointer}
++.choice input{position:absolute;opacity:0;width:1px;height:1px}
++.choice span{display:inline-block;padding:8px 12px;border:1px solid var(--line);border-radius:999px;min-width:44px;text-align:center}
++.choice input:checked+span.y{background:var(--yesbg);color:var(--yes);border-color:var(--yes)}
++.choice input:checked+span.m{background:var(--maybebg);color:var(--maybe);border-color:var(--maybe)}
++.choice input:checked+span.n{background:var(--nobg);color:var(--no);border-color:var(--no)}
++.choice input:focus-visible+span{outline:2px solid var(--red);outline-offset:2px}
++table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:center}th:first-child,td:first-child{text-align:left}
++.y{color:var(--yes)}.m{color:var(--maybe)}.n{color:var(--no)}
++.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;background:var(--line)}
++.pill.open{background:var(--yesbg);color:var(--yes)}.pill.booked{background:#e6ecfb;color:#2b4a9c}.pill.closed{background:var(--line);color:var(--muted)}
++.scroll{overflow-x:auto}
++.slots{display:flex;flex-wrap:wrap;gap:8px}.slots label{margin:0;font-weight:400}
++.slots input{position:absolute;opacity:0;width:1px;height:1px}.slots span{display:inline-block;padding:8px 12px;border:1px solid var(--line);border-radius:999px;cursor:pointer}
++.slots input:checked+span{background:var(--red);color:#fff;border-color:var(--red)}.slots input:focus-visible+span{outline:2px solid var(--red);outline-offset:2px}
++@media(max-width:640px){main{margin:0;border-radius:0;border-left:0;border-right:0;padding:20px 16px}}
++`;
++
++export const pageHtml = (title: string, body: string, script = "") =>
++  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} | Cwrdd</title><link rel="icon" href="/favicon.ico"><style>${PAGE_STYLE}</style></head><body><main>
++<div class="brand"><img src="https://raw.githubusercontent.com/storicymru/cwrdd/main/brand/mail/cwrdd-mail-logo.png" alt="Stori Cymru"></div>
++${body}</main>${script ? `<script>${script}</script>` : ""}</body></html>`;
++
++export const htmlResponse = (html: string, status = 200) =>
++  new Response(html, {
++    status,
++    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" },
++  });
 diff --git a/apps/web/app/layout.tsx b/apps/web/app/layout.tsx
 index 9a6dd27..b990849 100644
 --- a/apps/web/app/layout.tsx
@@ -2108,6 +2808,69 @@ index 6b04041..1eb1976 100644
    setTimeFormat: (format: TimeFormat.TWELVE_HOUR | TimeFormat.TWENTY_FOUR_HOUR) => {
      setIs24hClockInLocalStorage(format === TimeFormat.TWENTY_FOUR_HOUR);
      set({ timeFormat: format });
+diff --git a/packages/features/busyTimes/services/getBusyTimes.ts b/packages/features/busyTimes/services/getBusyTimes.ts
+index 6a39cbb..708923a 100644
+--- a/packages/features/busyTimes/services/getBusyTimes.ts
++++ b/packages/features/busyTimes/services/getBusyTimes.ts
+@@ -13,6 +13,7 @@ import { performance } from "@calcom/lib/server/perfObserver";
+ import prisma from "@calcom/prisma";
+ import type { Booking, EventType, Prisma, SelectedCalendar } from "@calcom/prisma/client";
+ import { BookingStatus } from "@calcom/prisma/enums";
++import { storiPollHolds } from "./storiPollHolds";
+ import type { CalendarFetchMode, EventBusyDetails } from "@calcom/types/Calendar";
+ import type { CredentialForCalendarService } from "@calcom/types/Credential";
+ 
+@@ -182,6 +183,8 @@ export class BusyTimesService {
+       return aggregate;
+     }, []);
+ 
++    busyTimes.push(...(await storiPollHolds(userId, startTimeAdjustedWithMaxBuffer, endTimeAdjustedWithMaxBuffer)));
++
+     logger.debug(
+       `Busy Time from Cal Bookings ${JSON.stringify({
+         busyTimes,
+diff --git a/packages/features/busyTimes/services/storiPollHolds.ts b/packages/features/busyTimes/services/storiPollHolds.ts
+new file mode 100644
+index 0000000..c085c39
+--- /dev/null
++++ b/packages/features/busyTimes/services/storiPollHolds.ts
+@@ -0,0 +1,36 @@
++// Stori Cymru (James, 21 Dec 2026): times offered in an open meeting poll are held, so nobody else books them while
++// people vote. Polls are kept in the "StoriPoll" table (apps/web/app/api/stori/v1/_polls.ts), which may not exist yet.
++import prisma from "@calcom/prisma";
++import type { EventBusyDetails } from "@calcom/types/Calendar";
++
++type HoldRow = { options: unknown; duration: number };
++
++export async function storiPollHolds(userId: number, start: Date, end: Date): Promise<EventBusyDetails[]> {
++  let rows: HoldRow[] = [];
++  try {
++    rows = await prisma.$queryRawUnsafe<HoldRow[]>(
++      `SELECT options, duration FROM "StoriPoll" WHERE status = 'open' AND $1 = ANY("holdUserIds")`,
++      userId
++    );
++  } catch {
++    return [];
++  }
++  const holds: EventBusyDetails[] = [];
++  const from = start.getTime();
++  const to = end.getTime();
++  for (const row of rows) {
++    const options = Array.isArray(row.options) ? (row.options as string[]) : [];
++    for (const option of options) {
++      const holdStart = new Date(option).getTime();
++      const holdEnd = holdStart + row.duration * 60000;
++      if (Number.isNaN(holdStart) || holdEnd <= from || holdStart >= to) continue;
++      holds.push({
++        start: new Date(holdStart),
++        end: new Date(holdEnd),
++        title: "Held for a meeting poll",
++        source: "stori-meeting-poll",
++      });
++    }
++  }
++  return holds;
++}
 diff --git a/packages/features/schedules/components/DateOverrideList.tsx b/packages/features/schedules/components/DateOverrideList.tsx
 index a212f61..d4c8711 100644
 --- a/packages/features/schedules/components/DateOverrideList.tsx
