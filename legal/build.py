@@ -1,7 +1,7 @@
 """Builds privacy.html and terms.html (Stori Cymru's public policies) from the text below.
 Served by Caddy at cwrdd.stori.cymru/privacy and /terms from /share/Container/scpm/https/data/legal on the NAS."""
 import html, re
-UPDATED = "1 December 2026"
+UPDATED = "23 December 2026"
 def inline(t):
     t = html.escape(t, quote=False)
     t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
@@ -61,7 +61,7 @@ This policy explains what personal information Stori Cymru collects, why, who se
 ## Who we are
 Stori Cymru is a bilingual video and photography production company based in Llanelli. We decide how your information is used, so we are the "controller" under UK data protection law.
 | | |
-| Business name | STORICYMRY CYF, trading as Stori Cymru (company number 12163322, registered in Wales) |
+| Business name | STORICYMRU CYF, trading as Stori Cymru (company number 12163322, registered in Wales) |
 | Address | World Horizons, North Dock, Llanelli, SA15 2LF |
 | Contact for privacy questions | [info@stori.cymru](mailto:info@stori.cymru) |
 This policy covers:
@@ -144,7 +144,7 @@ TERMS = """
 These terms apply when you use any Stori Cymru website or online service: stori.cymru, our booking pages (Cwrdd), our download links (Stori Share), our review tool (Adborth) and our digital business card. By using them, you agree to these terms.
 The work we do for you is covered separately, by the proposal and contract for your project. If anything here conflicts with your contract, your contract wins.
 ## Who we are
-STORICYMRY CYF, trading as Stori Cymru, a company registered in Wales (number 12163322). Registered office: World Horizons, North Dock, Llanelli, SA15 2LF. Email [info@stori.cymru](mailto:info@stori.cymru). You can contact us in Welsh or English.
+STORICYMRU CYF, trading as Stori Cymru, a company registered in Wales (number 12163322). Registered office: World Horizons, North Dock, Llanelli, SA15 2LF. Email [info@stori.cymru](mailto:info@stori.cymru). You can contact us in Welsh or English.
 ## Booking with us
 - **Confirmation:** a booking is confirmed when you receive our confirmation email and calendar invite. Please give accurate contact details so we can reach you.
 - **Changing or cancelling:** use the link in your confirmation email, or contact us. Please give us as much notice as you can.
